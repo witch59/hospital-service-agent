@@ -1,0 +1,30 @@
+{
+  "name": "hospital-service-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "dev": "tsx --env-file=.env src/index.ts",
+    "rag:ingest": "tsx --env-file=.env scripts/ingest.ts",
+    "rag:search": "tsx --env-file=.env src/index.ts --search-only",
+    "milvus:check": "tsx --env-file=.env scripts/check-milvus.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.2",
+    "@langchain/ollama": "^1.3.1",
+    "@langchain/openai": "^1.8.6",
+    "@zilliz/milvus2-sdk-node": "^3.0.11",
+    "langchain": "^1.6.10",
+    "yaml": "^2.9.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

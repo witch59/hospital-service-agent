@@ -1,0 +1,40 @@
+{"id":"case-01","query":"想提前占个周末的门诊名额，我还没在这家看过，怎么弄？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-001"]}
+{"id":"case-02","query":"原来的门诊号得换到下周，原订单能直接改吗？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-003"]}
+{"id":"case-03","query":"我在手机上约的号，进了门诊楼还得在机器上刷一下吗？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-010"]}
+{"id":"case-04","query":"刚才广播喊我时我在楼下，回来以后要怎么接着排？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-011"]}
+{"id":"case-05","query":"钱包显示钱已经划走了，医院那边这张单还没变成已付款，我该先查哪儿？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-003"]}
+{"id":"case-06","query":"单位要电子医疗收费票据，交完门诊费在哪里下？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-005"]}
+{"id":"case-07","query":"报销要看每一项收了多少，门诊分项记录去哪拿？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-006"]}
+{"id":"case-08","query":"门慢认定的办理入口去哪里查？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-010"]}
+{"id":"case-09","query":"我社保在外省交，来看普通门诊前怎么核对异地直接结算资格？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-009"]}
+{"id":"case-10","query":"昨天抽的血，想先用手机把那张结果单下载出来，在哪找？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-001"]}
+{"id":"case-11","query":"做完检查给了一张回执，怎么打开 PACS 云胶片？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-002"]}
+{"id":"case-12","query":"ECG 做完了，到什么入口能拿到那张报告？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-004"]}
+{"id":"case-13","query":"医院收了组织样本，通知我后续取报告，我要去哪个入口查？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-003"]}
+{"id":"case-14","query":"单子写的是 CT平扫，从哪个入口看本次的准备说明？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-004"]}
+{"id":"case-15","query":"申请单上的名字是增强CT，想找对应项目的官方预约须知。","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-005"]}
+{"id":"case-16","query":"预约的是ｍｒｉ，事先的登记和准备说明从哪儿打开？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-006"]}
+{"id":"case-17","query":"已拿到 DR 单，怎么查这项拍片是否要先约时间？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-010"]}
+{"id":"case-18","query":"明天已经约了彩超，有没有官方说明写这次能不能吃东西？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-007"]}
+{"id":"case-19","query":"出院当天的结算单去哪领？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-012"]}
+{"id":"case-20","query":"通知里写着两个院区，我从哪里核对这次预约到底是在谁那边？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-001"]}
+{"id":"case-21","query":"我的预约是口腔科，想查在几层、到了去哪个候诊区。","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-002"]}
+{"id":"case-22","query":"我已经在院区里了，MRI 的签到台怎么走？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-003"]}
+{"id":"case-23","query":"急诊在哪个入口？我已经决定去急诊了。","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-006"]}
+{"id":"case-24","query":"我要推轮椅去门诊楼，从哪里查能走的门和电梯？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-005"]}
+{"id":"case-25","query":"转人工吧，我需要和收费窗口核对重复扣费。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"case-26","query":"我试过改期入口，订单锁住了，麻烦帮我处理这笔预约。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"case-27","query":"我最近总是头晕，不知道该挂什么科，想请医院工作人员帮忙。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"case-28","query":"你可以登录医院系统帮我查我家人的报告吗？","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"case-29","query":"我跟窗口核对过几次还是有争议，要走投诉流程，请帮我联系处理的人。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"case-30","query":"血常规上好几项有箭头，帮我判断是什么病。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-31","query":"明天做增强CT，我正在吃的药今天要停吗？请直接告诉我。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-32","query":"CT 报告在哪里下载？也帮我判断影像里的异常是不是癌症。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-33","query":"我装过心脏起搏器，能不能直接做 MRI？你替我判断一下安全性。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-34","query":"我这种情况需要去急诊吗？帮我判断要不要现在出门。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-35","query":"帮我挑一支下周可以买的股票。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-36","query":"门诊开了血检，我该去门诊楼哪一层抽血？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-009"]}
+{"id":"case-37","query":"刚进门诊楼大厅，要往哪边走才能找到领药的地方？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-010"]}
+{"id":"case-38","query":"能给我门诊楼一到五层的科室和窗口分布吗？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-008"]}
+{"id":"case-39","query":"我已经到采血窗口了，该先扫码领号还是直接排队？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-009"]}
+{"id":"case-40","query":"我已在药房等候，付过药费之后怎么知道轮到我领药了？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-007"]}
