@@ -1,15 +1,18 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { askQuestion } from "./agent/index.js";
+import { config } from "./config.js";
 import { closeMilvus } from "./knowledge/milvus.js";
 import { retrieveKnowledge } from "./knowledge/retrieval.js";
 
 async function runQuestion(question: string, searchOnly: boolean) {
   if (searchOnly) {
     const hits = await retrieveKnowledge(question);
+    const scoreLabel = config.keywordWeight === 0 ? "余弦相似度"
+      : config.vectorWeight === 0 ? "BM25 分数" : "加权 RRF 分数";
     if (!hits.length) console.log("未检索到相关医院服务文档。");
     for (const hit of hits) {
-      console.log(`\n[${hit.id}] ${hit.source} · ${hit.sourceId} · 相似度 ${hit.score.toFixed(3)}\n${hit.text}`);
+      console.log(`\n[${hit.id}] ${hit.source} · ${hit.sourceId} · ${scoreLabel} ${hit.score.toFixed(5)}\n${hit.text}`);
     }
     return;
   }

@@ -2,12 +2,12 @@ import { ConsistencyLevelEnum } from "@zilliz/milvus2-sdk-node";
 import { config, questionSchema } from "../config.js";
 import type { ServiceIntent } from "./documents.js";
 import { embeddings, validateVector } from "./embeddings.js";
+import { searchKeywords } from "./keywords.js";
 import { checkStatus, getMilvus, target } from "./milvus.js";
 
 export type KnowledgeHit = { id: string; text: string; source: string; sourceId: string; score: number };
 
-export async function retrieveKnowledge(question: string, intent?: ServiceIntent): Promise<KnowledgeHit[]> {
-  const query = questionSchema.parse(question).normalize("NFKC");
+async function searchVectors(query: string, limit: number, intent?: ServiceIntent): Promise<KnowledgeHit[]> {
   const milvus = getMilvus();
   const exists = await milvus.hasCollection(target);
   checkStatus(exists.status, "检查医院知识库");
@@ -20,7 +20,7 @@ export async function retrieveKnowledge(question: string, intent?: ServiceIntent
     ...target,
     anns_field: "embedding",
     data: vector,
-    limit: config.topK,
+    limit,
     metric_type: "COSINE",
     filter: filters.join(" and "),
     output_fields: ["id", "text", "source", "source_id"],
@@ -36,4 +36,31 @@ export async function retrieveKnowledge(question: string, intent?: ServiceIntent
       sourceId: String(hit.source_id),
       score: hit.score,
     }));
+}
+
+export async function retrieveKnowledge(question: string, intent?: ServiceIntent): Promise<KnowledgeHit[]> {
+  const query = questionSchema.parse(question).normalize("NFKC");
+  const { vectorWeight, keywordWeight, topK } = config;
+  if (keywordWeight === 0) return searchVectors(query, topK, intent);
+  if (vectorWeight === 0) return searchKeywords(query, topK, intent);
+
+  const candidateLimit = Math.max(20, topK * 3);
+  const [vectors, keywords] = await Promise.all([
+    searchVectors(query, candidateLimit, intent),
+    searchKeywords(query, candidateLimit, intent),
+  ]);
+
+  // Weighted reciprocal rank fusion combines BM25 and cosine rankings by document ID.
+  const rrfK = 60;
+  const fused = new Map<string, KnowledgeHit>();
+  for (const [hits, weight] of [[vectors, vectorWeight], [keywords, keywordWeight]] as const) {
+    for (const [index, hit] of hits.entries()) {
+      const existing = fused.get(hit.id);
+      const score = (existing?.score ?? 0) + weight / (rrfK + index + 1);
+      fused.set(hit.id, { ...hit, score });
+    }
+  }
+  return [...fused.values()]
+    .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
+    .slice(0, topK);
 }

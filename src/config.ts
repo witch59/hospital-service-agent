@@ -6,6 +6,17 @@ const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const legacyKnowledge = process.env.KNOWLEDGE_FILE?.trim();
 const legacyCollection = process.env.COLLECTION_NAME?.trim();
 
+const weightSchema = z.coerce.number().min(0).max(1);
+const { RAG_VECTOR_WEIGHT: vectorWeight, RAG_KEYWORD_WEIGHT: keywordWeight } = z.object({
+  RAG_VECTOR_WEIGHT: weightSchema,
+  RAG_KEYWORD_WEIGHT: weightSchema,
+}).parse({
+  RAG_VECTOR_WEIGHT: process.env.RAG_VECTOR_WEIGHT?.trim() || "0.7",
+  RAG_KEYWORD_WEIGHT: process.env.RAG_KEYWORD_WEIGHT?.trim() || "0.3",
+});
+const weightSum = vectorWeight + keywordWeight;
+if (weightSum === 0) throw new Error("RAG_VECTOR_WEIGHT 和 RAG_KEYWORD_WEIGHT 至少有一个必须大于 0");
+
 export const config = {
   knowledgeDir: resolve(projectRoot, process.env.KNOWLEDGE_DIR?.trim()
     || (legacyKnowledge && legacyKnowledge !== "./knowledge.txt" ? legacyKnowledge : "knowledge_base")),
@@ -19,6 +30,8 @@ export const config = {
   ollamaUrl: process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434",
   topK: z.coerce.number().int().min(1).max(20).parse(process.env.RAG_TOP_K || 4),
   minScore: z.coerce.number().min(-1).max(1).parse(process.env.RAG_MIN_SCORE || 0.45),
+  vectorWeight: vectorWeight / weightSum,
+  keywordWeight: keywordWeight / weightSum,
 };
 
 export const questionSchema = z.string().trim().min(1, "问题不能为空").max(2000, "问题最多 2000 字");
