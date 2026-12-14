@@ -38,9 +38,13 @@ async function searchVectors(query: string, limit: number, intent?: ServiceInten
     }));
 }
 
-export async function retrieveKnowledge(question: string, intent?: ServiceIntent): Promise<KnowledgeHit[]> {
+export async function retrieveKnowledge(
+  question: string,
+  intent?: ServiceIntent,
+  { topK = config.topK }: { topK?: number } = {},
+): Promise<KnowledgeHit[]> {
   const query = questionSchema.parse(question).normalize("NFKC");
-  const { vectorWeight, keywordWeight, topK } = config;
+  const { vectorWeight, keywordWeight } = config;
   if (keywordWeight === 0) return searchVectors(query, topK, intent);
   if (vectorWeight === 0) return searchKeywords(query, topK, intent);
 

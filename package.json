@@ -9,6 +9,7 @@
     "dev": "tsx --env-file=.env src/index.ts",
     "rag:ingest": "tsx --env-file=.env scripts/ingest.ts",
     "rag:search": "tsx --env-file=.env src/index.ts --search-only",
+    "rag:tune": "tsx --env-file=.env scripts/tune-weights.ts",
     "milvus:check": "tsx --env-file=.env scripts/check-milvus.ts",
     "typecheck": "tsc --noEmit",
     "check": "tsx --test tests/*.test.ts"

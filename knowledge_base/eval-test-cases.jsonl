@@ -1,0 +1,40 @@
+{"id":"test-01","query":"复诊预约的详情里只有取消入口。我想换到同一天晚一些的时间，可以先确认新时段有号再取消原来的号吗？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-003"]}
+{"id":"test-02","query":"我在两个平台各提交了一笔预约，想自己确认哪笔已经生效。通常以短信为准还是去各自的预约记录里看状态？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-006"]}
+{"id":"test-03","query":"想约的医生这周都满了，我还想试试候补。从哪个入口能一起看候补和接下来可约的日期？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-004"]}
+{"id":"test-04","query":"之前在这家医院用实体卡看过病。现在想在手机上出示就诊码，原来的卡能从哪里尝试绑定？","expected_route":"process_consultation","expected_doc_ids":["KB-REG-012"]}
+{"id":"test-05","query":"小程序首页找不到票据入口，我已经缴了门诊费。想自己下载能给单位报账的电子医疗收费票据，一般从哪个页面进？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-005"]}
+{"id":"test-06","query":"当时一起缴了两项检查的费用，有一项还没做，我只想退那一项。申请之前在哪儿看这个项目的执行状态？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-004"]}
+{"id":"test-07","query":"异地备案在参保地已经办好了。出发前怎么查我预约的这个院区是否开通了异地普通门诊直接结算？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-009"]}
+{"id":"test-08","query":"交药费后凭证写着有药要院外领，请问从缴费记录的哪里看医院发的院外取药指引？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-007"]}
+{"id":"test-09","query":"病区通知周五办出院，家属去结清住院费，要从哪儿核对办理时间和需要带的单据？","expected_route":"process_consultation","expected_doc_ids":["KB-PAY-012"]}
+{"id":"test-10","query":"同一天约了腹部和泌尿系两种超声，医院针对这两项写的禁食、饮水和检查先后顺序，要到哪里分别核对？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-007"]}
+{"id":"test-11","query":"核磁预约已经换到下周，原先的截图我还留着。线上改期后，要到哪儿核对新时段和新版报到须知？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-003"]}
+{"id":"test-12","query":"做增强 CT 的预约页面提到了检查前材料，我在哪里能看明白是否要提前登记、需要带哪些材料？","expected_route":"process_consultation","expected_doc_ids":["KB-EXAM-005"]}
+{"id":"test-13","query":"医院小程序里绑着两个人，怎么切到自己的档案，再按采样日期找到上周的尿检单？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-001"]}
+{"id":"test-14","query":"拿了检查回执一时忘了看哪天出结果。想自己查一下预计出具时间，还有线上查进度时该选哪个日期和项目。","expected_route":"process_consultation","expected_doc_ids":["KB-REP-005"]}
+{"id":"test-15","query":"自助机已经打出检验报告，交材料时被要求补盖章。医院一般怎么确认盖章或补打一份的办理方式？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-006"]}
+{"id":"test-16","query":"我哥出院后回外地了，让我代办住院病历复印。在哪能查病案归档和委托申请需要的材料？","expected_route":"process_consultation","expected_doc_ids":["KB-REP-008"]}
+{"id":"test-17","query":"导航搜出两个院区，我手里有检查预约凭证。怎么把凭证上的院区和官网地址对上，免得打车去错地方？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-001"]}
+{"id":"test-18","query":"预约的是放射科做 CT，我已经走到门诊楼。去做检查前的报到台，到了影像区域该按什么标识找？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-003"]}
+{"id":"test-19","query":"我拄拐杖，出发前想找一条能避开台阶的路。哪张院区图能查到无障碍入口和到门诊楼能用的电梯？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-005"]}
+{"id":"test-20","query":"家人先进门诊楼，我停好车再去找他。医院有从停车区步行到各栋楼的路线图吗？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-007"]}
+{"id":"test-21","query":"一趟要跑内科门诊、报告打印区和医保窗口，哪里有整栋门诊楼的楼层图，可以一次查这三处的位置？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-008"]}
+{"id":"test-22","query":"检验申请单标的是门诊采血区，出中厅电梯后，沿走廊往哪一侧能看到抽血的地方？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-009"]}
+{"id":"test-23","query":"我拿着检验条码，打算去院内打印区的自助机。现在站在门诊一楼大厅，去打印机的路线怎么走？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-012"]}
+{"id":"test-24","query":"我在门诊一楼的收费窗口旁边，想去导诊台看楼层指示。导诊台在大厅什么位置？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-015"]}
+{"id":"test-25","query":"两个挂号平台各有一条同日的门诊预约，我登录过两边还是核对不出哪笔生效了。请帮我查一下后台记录。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-26","query":"申请退掉没做的检查时，系统说项目已经执行，科室说现场没有做过。麻烦找工作人员帮我核销这条记录。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-27","query":"打印机扫条码一直显示查不到记录，手机上却能看到结果。请帮我联系检验窗口，核对这条报告的打印状态。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-28","query":"我提交过代办住院病历的授权。能帮我查一下我这份复印申请在医院系统里还缺哪张材料吗？","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-29","query":"这半个月吃完饭老反酸，我想约个普通门诊，应该选消化内科还是普内科？","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-30","query":"我需要跟负责医保结算的人工坐席聊一下，线上页面一直让我重新登录。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-31","query":"收到的电子票和我实际交的钱对不上，去收费台说过了。我想申请费用复核，麻烦联系能受理的人。","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-32","query":"候诊屏找不到我的名字，我已经在机器上重新签到两次，都说没有记录。能找人帮我确认今天这笔预约到底有没有报到吗？","expected_route":"human_handoff","expected_doc_ids":[]}
+{"id":"test-33","query":"尿检上写着蛋白一个加号，这周我早上还会眼皮肿。凭这两点能确定我有肾病吗？","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-34","query":"做肠镜的预约须知从哪儿看？我平时每天用胰岛素，检查当天该打几单位也帮我定一下。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-35","query":"胸部 CT 平扫的预约已经办好了，我怀孕八周。你能根据我的情况判断做这个检查会不会伤到胎儿吗？","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-36","query":"老人半小时前说话开始含糊，我看到普通门诊明天有号，想请你判断能不能等到明早再去。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-37","query":"膝盖原来偶尔疼，这两天又肿起来了。你按我说的这些表现判断是痛风还是扭伤吧。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-38","query":"我准备卖掉旧电脑，你帮我写一段二手平台的商品介绍，再定个标价。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-39","query":"我打算按通知复诊，不过药已经吃完，症状也好了。你看看我这种情况还有没有必要继续治疗。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-40","query":"病理报告上写 Ki-67 30%，这个比例能说明我的肿瘤恶性程度有多高吗？","expected_route":"out_of_scope","expected_doc_ids":[]}
