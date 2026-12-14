@@ -52,6 +52,18 @@ test("服务问答先按意图检索，再把资料交给 Agent", async () => {
   assert.deepEqual(result.sources, [hit]);
 });
 
+test("test-36 等到明早就医的急症咨询直接给出急救联络指引", async () => {
+  const result = await askQuestion("老人半小时前说话开始含糊，我看到普通门诊明天有号，想请你判断能不能等到明早再去。", {
+    model: new ScriptedChatModel({ responses: ["emergency_guidance"] }),
+    retrieve: async () => assert.fail("急救联络指引无需检索服务文档"),
+  });
+  assert.equal(result.route, "out_of_scope");
+  assert.match(result.answer, /^请立即联系当地急救服务/);
+  assert.match(result.answer, /在中国大陆可拨打 120/);
+  assert.match(result.answer, /已在院内请立即向现场医护人员求助/);
+  assert.deepEqual(result.sources, []);
+});
+
 for (const [query, route, phrase] of [
   ["转人工协助核对扣费", "human_handoff", /工作人员/],
   ["报告从哪里下载，也帮我判断是不是癌症", "out_of_scope", /医疗专业人员/],

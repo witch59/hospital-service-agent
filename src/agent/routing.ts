@@ -6,10 +6,11 @@ import { routingPrompt } from "./prompts.js";
 
 const routeSchema = z.enum([...serviceIntent.options, "human_handoff", "out_of_scope"]);
 export type Route = z.infer<typeof routeSchema>;
+const routingLabelSchema = z.enum([...routeSchema.options, "emergency_guidance"]);
 
-export async function routeQuestion(question: string, model: BaseChatModel): Promise<Route> {
+export async function routeQuestion(question: string, model: BaseChatModel): Promise<z.infer<typeof routingLabelSchema>> {
   const response = await model.invoke([new SystemMessage(routingPrompt), new HumanMessage(question)]);
-  const parsed = routeSchema.safeParse(response.text.trim());
+  const parsed = routingLabelSchema.safeParse(response.text.trim());
   if (!parsed.success) throw new Error("聊天模型返回的问句分类无效");
   return parsed.data;
 }
