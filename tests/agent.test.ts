@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ToolMessage } from "@langchain/core/messages";
+import { AIMessageChunk, HumanMessage, ToolMessage } from "@langchain/core/messages";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
-import { askQuestion } from "../src/agent/index.js";
+import { appendTurn, conversationSchema, emptyConversation, type Conversation } from "../src/agent/conversation.js";
+import { askInConversation, askQuestion, type AnswerOutput } from "../src/agent/index.js";
 import { loadServiceDocuments } from "../src/knowledge/documents.js";
 
 class ScriptedChatModel extends FakeListChatModel {
@@ -78,3 +80,152 @@ for (const [query, route, phrase] of [
     assert.deepEqual(result.sources, []);
   });
 }
+
+test("多轮追问检索复诊和报到指引，并保留用户明确说明的就医阶段", async () => {
+  const turns = [
+    { question: "第一次来医院怎么预约挂号？", query: "第一次来医院怎么预约挂号？", stage: "unknown", topic: "初诊预约挂号", id: "KB-REG-001", answer: "通过医院公示的预约入口办理。" },
+    { question: "那第二次来呢？", query: "第二次来医院复诊怎么预约挂号？", stage: "unknown", topic: "复诊预约挂号", id: "KB-REG-008", answer: "先查看上次就诊记录或复诊通知。" },
+    { question: "我已经挂好号了，到院后怎么报到？", query: "线上挂号成功后怎么到院报到？", stage: "arrival", topic: "到院报到", id: "KB-REG-010", answer: "到院后按预约凭证要求报到。" },
+    { question: "这个步骤能跳过吗？", query: "线上挂号后能跳过到院报到吗？", stage: "arrival", topic: "到院报到", id: "KB-REG-010", answer: "按预约凭证确认取号或报到要求。" },
+  ];
+  const modelInputs: { question: string; query?: string; conversation: Conversation }[] = [];
+  const model = new ScriptedChatModel({
+    responses: turns.flatMap(({ query, stage, topic, id, answer }) => [
+      JSON.stringify({ route: "process_consultation", query, stage, topic }),
+      `${answer}[${id}]`,
+    ]),
+    callbacks: [{
+      handleChatModelStart(_model, batches) {
+        const message = batches.flat().find((entry) => HumanMessage.isInstance(entry));
+        if (message) modelInputs.push(JSON.parse(message.text));
+      },
+    }],
+  });
+  let conversation = emptyConversation;
+  for (const { question, query, stage, topic, id, answer } of turns) {
+    const before = conversation;
+    const result = await askInConversation(question, before, {
+      model,
+      retrieve: async (search, intent) => {
+        assert.equal(search, query);
+        assert.equal(intent, "process_consultation");
+        return [{ id, text: answer, source: `${id}.md`, sourceId: "demo", score: 1 }];
+      },
+    });
+    const [routing, answering] = modelInputs.splice(0);
+    assert.deepEqual(routing, { question, conversation: before });
+    assert.deepEqual(answering, { question, query, conversation: { ...before, stage, topic } });
+    assert.equal(result.answer, `${answer}[${id}]`);
+    assert.deepEqual(result.sources.map((hit) => hit.id), [id]);
+    assert.equal(result.conversation.stage, stage);
+    conversation = result.conversation;
+  }
+  assert.deepEqual(conversation.turns.map(({ question }) => question), turns.map(({ question }) => question));
+  assert.deepEqual(emptyConversation.turns, []);
+});
+
+test("上下文问答记住该会话里的时间，另一会话有独立的上下文", async () => {
+  const memory = "用户说现在是一点。";
+  const responses = [
+    { memory, contextAnswer: "好的，记下您说现在是一点。" },
+    { memory, contextAnswer: "您刚才说，现在是一点。" },
+    { memory: "", contextAnswer: "这段对话里还没有提供时间。" },
+  ];
+  const model = new ScriptedChatModel({
+    responses: responses.map((reply) => JSON.stringify({
+      route: "conversation_context", query: null, stage: "unknown", topic: null, ...reply,
+    })),
+  });
+  const options = { model, retrieve: async () => assert.fail("回顾用户给出的信息无需检索知识库") };
+  const first = await askInConversation("现在是一点", emptyConversation, options);
+  let conversation = first.conversation;
+  for (let index = 0; index < 30; index++) {
+    conversation = appendTurn(conversation, `另一条消息 ${index}`, "收到。".repeat(400));
+  }
+  assert.ok(conversationSchema.safeParse(conversation).success);
+  assert.ok(!conversation.turns.some(({ question }) => question === "现在是一点"));
+  assert.equal(conversation.memory, memory);
+  const followup = await askInConversation("现在几点？", conversation, options);
+  assert.match(followup.answer, /现在是一点/);
+  const other = await askInConversation("现在几点？", emptyConversation, options);
+  assert.match(other.answer, /还没有提供时间/);
+});
+
+test("无法确定追问指代时先澄清，急症追问沿用急救指引", async () => {
+  const conversation: Conversation = {
+    stage: "arrival",
+    topic: "取号和报到",
+    turns: [{ question: "线上挂号后怎么报到？", answer: "按预约凭证要求取号，然后到候诊区报到。" }],
+  };
+  const clarified = await askInConversation("这个步骤能跳过吗？", conversation, {
+    model: new ScriptedChatModel({ responses: [
+      JSON.stringify({ route: "process_consultation", query: null, stage: "arrival", topic: null }),
+    ] }),
+    retrieve: async () => assert.fail("没确认步骤前无需检索"),
+  });
+  assert.match(clarified.answer, /哪个办理步骤/);
+  assert.equal(clarified.conversation.topic, conversation.topic);
+  assert.equal(clarified.conversation.turns.at(-1)?.question, "这个步骤能跳过吗？");
+
+  const emergency = await askInConversation("那明早再去呢？", {
+    ...emptyConversation,
+    turns: [{ question: "老人突然说话含糊，需要去急诊吗？", answer: "请立即联系当地急救服务。" }],
+  }, {
+    model: new ScriptedChatModel({ responses: [
+      JSON.stringify({ route: "emergency_guidance", query: null, stage: "unknown", topic: null }),
+    ] }),
+    retrieve: async () => assert.fail("急救联络指引无需检索服务文档"),
+  });
+  assert.equal(emergency.route, "out_of_scope");
+  assert.match(emergency.answer, /^请立即联系当地急救服务/);
+});
+
+test("流式回答补充检索时重置草稿，最后保存已验证引用的答案", async () => {
+  const searchQuery = "复诊专用预约入口";
+  class SupplementingModel extends ScriptedChatModel {
+    override async *_streamResponseChunks(...args: Parameters<ScriptedChatModel["_streamResponseChunks"]>) {
+      if (args[0].some((message) => ToolMessage.isInstance(message) && message.tool_call_id === "followup_search")) {
+        yield* super._streamResponseChunks(...args);
+        return;
+      }
+      const draft = new ChatGenerationChunk({ text: "草稿", message: new AIMessageChunk("草稿") });
+      const toolCall = new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: "",
+          tool_call_chunks: [{
+            id: "followup_search", index: 0, name: "search_knowledge", args: JSON.stringify({ query: searchQuery }),
+          }],
+        }),
+      });
+      for (const chunk of [draft, toolCall]) {
+        yield chunk;
+        await args[2]?.handleLLMNewToken(chunk.text, undefined, undefined, undefined, undefined, { chunk });
+      }
+    }
+  }
+
+  const question = "怎么预约复诊？";
+  const answer = "请先查看复诊通知。[KB-REG-008]";
+  const model = new SupplementingModel({ responses: [
+    JSON.stringify({ route: "process_consultation", query: question, stage: "unknown", topic: "复诊预约" }),
+    answer,
+  ] });
+  const outputs: AnswerOutput[] = [];
+  const searches: string[] = [];
+  const result = await askInConversation(question, emptyConversation, {
+    model,
+    retrieve: async (query) => {
+      searches.push(query);
+      const id = query === searchQuery ? "KB-REG-008" : "KB-REG-001";
+      return [{ id, text: "从预约入口办理。", source: `${id}.md`, sourceId: "demo", score: 1 }];
+    },
+    onOutput: (output) => { outputs.push(output); },
+  });
+  assert.deepEqual(searches, [question, searchQuery]);
+  assert.deepEqual(outputs.slice(0, 2), [{ type: "delta", text: "草稿" }, { type: "reset" }]);
+  assert.ok(outputs.length > 3);
+  assert.equal(outputs.slice(2).map((output) => output.type === "delta" ? output.text : "").join(""), answer);
+  assert.equal(result.answer, answer);
+  assert.deepEqual(result.conversation.turns, [{ question, answer }]);
+});

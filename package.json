@@ -7,6 +7,7 @@
   "engines": { "node": ">=24.0.0" },
   "scripts": {
     "dev": "tsx --env-file=.env src/index.ts",
+    "web": "node --watch --env-file=.env --import tsx src/web.ts",
     "rag:ingest": "tsx --env-file=.env scripts/ingest.ts",
     "rag:search": "tsx --env-file=.env src/index.ts --search-only",
     "rag:tune": "tsx --env-file=.env scripts/tune-weights.ts",
