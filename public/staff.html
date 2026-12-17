@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客服工作台 · 医院服务助手</title>
+  <style>
+    :root { font: 14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; color: #162e50; background: #f4f7fc; --blue: #2364db; --line: #dfe7f2; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body, h1, h2, p, fieldset { margin: 0; }
+    button, input, textarea { font: inherit; color: inherit; border: 1px solid #d3deed; border-radius: 9px; background: white; padding: 9px 13px; }
+    button, a, .brand, .bar, .toolbar, .ticket-heading, .tools { display: flex; align-items: center; gap: 9px; }
+    button { cursor: pointer; justify-content: center; font-weight: 600; }
+    button:hover, a:hover { color: var(--blue); border-color: #93b4ef; }
+    button:disabled { cursor: wait; opacity: .65; }
+    .primary { color: white; background: var(--blue); border-color: transparent; }
+    .primary:hover { background: #174eba; color: white; }
+    :focus-visible { outline: 3px solid #96bdff; outline-offset: 2px; }
+    input, textarea { width: 100%; min-width: 0; font-weight: 400; }
+    input::placeholder, textarea::placeholder { color: #8694a9; }
+    textarea { resize: vertical; min-height: 76px; }
+    label { display: grid; gap: 8px; font-weight: 600; }
+    .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    header { background: white; border-bottom: 1px solid var(--line); }
+    .bar, main { width: min(1120px, 92%); margin: auto; }
+    .bar, .toolbar { justify-content: space-between; }
+    .bar { height: 72px; }
+    .brand { font-size: 18px; font-weight: 700; }
+    .brand svg { width: 35px; }
+    a { color: #48607e; text-decoration: none; }
+    main { padding: 36px 0; }
+    body:has(#workspace[hidden]) { background: radial-gradient(ellipse at center, #e1edff, transparent 72%); }
+    main:has(#workspace[hidden]) { display: grid; place-items: center; min-height: calc(100svh - 73px); padding-bottom: 9vh; }
+    #login { width: min(960px,100%); background: white; display: grid; grid-template-columns: 48% 52%; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 64px #3157891a, 0 2px 7px #31578908; }
+    .welcome { background: linear-gradient(155deg,#deedff,#c1e2ff 60%,#effaff); display: flex; flex-direction: column; justify-content: space-between; }
+    .intro { padding: 54px 10% 0; }
+    .intro h1 { font-size: 36px; letter-spacing: 2px; }
+    .intro p { margin-top: 6px; color: #40648d; font-size: 16px; }
+    .scene { width: 100%; }
+    .credentials { padding: 48px 13%; align-self: center; }
+    .credentials h2 { font-size: 26px; margin-bottom: 30px; }
+    .password { position: relative; margin-top: 9px; }
+    .password input { height: 50px; padding-inline: 44px; font-size: 16px; }
+    .password > svg, .password button { position: absolute; top: 50%; transform: translateY(-50%); color: #657994; }
+    .password > svg { left: 15px; }
+    .password button { right: 2px; border: none; background: transparent; }
+    #login-button { width: 100%; height: 50px; font-size: 16px; margin-top: 24px; box-shadow: 0 6px 16px #2364db24; }
+    #token-hint, .details, .number, #empty { color: #61738c; font-size: 13px; }
+    #token-hint { margin-top: 20px; }
+    #message { color: var(--blue); margin-top: 12px; overflow-wrap: anywhere; }
+    #message[data-error='true'] { color: #b32440; }
+    #workspace { padding: 0; border: 0; min-inline-size: 0; width: 100%; }
+    .toolbar { flex-wrap: wrap; }
+    h1 { font-size: 28px; }
+    .filters { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-block: 24px 32px; }
+    .filters button { justify-content: flex-start; gap: 12px; padding: 20px; }
+    .filters button[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); }
+    .filters b { margin-left: auto; font-size: 24px; }
+    .badge, .status { display: inline-flex; align-items: center; border-radius: 8px; padding: 4px 10px; font-size: 13px; font-weight: 600; color: #265fca; background: #eaf2ff; }
+    .badge { padding: 10px; }
+    [data-status=pending] { color: #995207; background: #fff3da; }
+    [data-status=resolved] { color: #08795c; background: #def7ee; }
+    #search { width: min(330px,100%); }
+    #ticket-list { display: grid; gap: 14px; margin-top: 16px; }
+    .panel, #empty { border: 1px solid var(--line); background: white; border-radius: 14px; padding: 22px 24px; }
+    #empty { text-align: center; padding-block: 60px; }
+    .panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px,35%); gap: 24px; overflow-wrap: anywhere; }
+    .ticket-heading, .details { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+    .number { font: 13px Consolas,monospace; }
+    .description, .resolution { white-space: pre-wrap; line-height: 1.7; }
+    .description { margin: 12px 0; font-size: 16px; }
+    .resolution { background: #effaf6; color: #195f50; border-radius: 10px; padding: 14px; }
+    .action { align-self: center; }
+    .ticket-action { display: flex; gap: 10px; align-items: end; }
+    .ticket-action label { flex: 1; min-width: 0; }
+    .ticket-action:has(.resolve-field:not([hidden])) { flex-direction: column; }
+    .resolve-field { width: 100%; }
+    @media (max-width: 900px) {
+      .panel { grid-template-columns: minmax(0,1fr); gap: 16px; }
+      .filters { gap: 8px; }
+      .filters button { padding: 12px; gap: 6px; }
+      .credentials { padding-inline: 9%; }
+    }
+    @media (max-width: 740px) {
+      .bar { height: 62px; }
+      .brand { font-size: 16px; }
+      .brand svg { width: 30px; }
+      main { padding: 22px 0; }
+      main:has(#workspace[hidden]) { min-height: calc(100svh - 63px); }
+      #login { grid-template-columns: 100%; max-width: 460px; }
+      .welcome { position: relative; overflow: hidden; }
+      .intro { padding: 24px 7% 105px; z-index: 1; }
+      .intro h1, h1 { font-size: 24px; }
+      .intro p { font-size: 13px; margin: 0; }
+      .scene { position: absolute; width: 100%; height: 104px; bottom: 0; background: linear-gradient(transparent 81%,#99dedd 81%); }
+      .credentials { padding: 26px 7% 32px; }
+      .credentials h2 { font-size: 20px; margin-bottom: 18px; }
+      .filters { grid-template-columns: repeat(2,1fr); margin: 18px 0; }
+      .filters b { font-size: 20px; }
+      .badge { padding: 5px; }
+      .panel { padding: 16px; }
+      .tools button { padding: 8px; }
+      .number { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="bar">
+    <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#2364db"/><path d="M15 7h6v8h8v6h-8v8h-6v-8H7v-6h8Z" fill="white"/></svg>医院服务助手</div>
+    <a href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg> 返回服务问答</a>
+  </div></header>
+  <main>
+    <form id="login">
+      <div class="welcome">
+        <div class="intro"><h1>客服工作台</h1><p>集中管理工单，跟进用户咨询</p></div>
+        <svg class="scene" viewBox="0 0 460 320" aria-hidden="true">
+          <defs>
+            <linearGradient id="glass" x2="0" y2="1">
+              <stop stop-color="#80c6ff"/><stop offset="1" stop-color="#397ddb"/>
+            </linearGradient>
+            <pattern id="windows" width="22" height="29" patternUnits="userSpaceOnUse">
+              <rect width="15" height="20" rx="2" fill="url(#glass)"/>
+            </pattern>
+            <g id="tree">
+              <ellipse cy="-45" rx="18" ry="38" fill="currentColor"/>
+              <path d="M0 0v-60m0 30 10-12M0-41l-8-10" stroke="#3575ab" stroke-width="3" fill="none"/>
+            </g>
+          </defs>
+          <g fill="white" opacity=".85">
+            <path d="M10 93q4-18 23-17a27 27 0 0 1 53-1q26-3 31 18Z"/>
+            <path d="M327 56q6-13 20-12a20 20 0 0 1 39-3q22 0 26 15Z"/>
+          </g>
+          <path d="M114 32q8-1 13 6 3-10 12-11m-1 27q6 0 9 4 2-7 9-8" fill="none" stroke="#5798de" stroke-width="3" stroke-linecap="round"/>
+          <path fill="#a6d2fc" d="M0 229v-90h36v42h17v-61h32v114h279V112h35v48h13V94h31v67h17v100H0Z"/>
+          <path fill="#79b8f2" d="M0 175Q140 225 260 211T460 170v115H0Z"/>
+          <path fill="#e7f5ff" d="M80 135h310v139H80z"/>
+          <path fill="#488de4" d="M74 129h322v10H74z"/>
+          <path fill="url(#windows)" d="M101 145h260v105H101z"/>
+          <rect x="166" y="57" width="135" height="213" rx="6" fill="white"/>
+          <rect x="159" y="51" width="149" height="11" rx="4" fill="#4084dc"/>
+          <path fill="#2469da" d="M227 73h13v13h13v13h-13v13h-13V99h-13V86h13Z"/>
+          <path fill="url(#glass)" d="M181 124h105v89H181zM200 219h67v51h-67z"/>
+          <path stroke="#eefaff" stroke-width="4" d="M181 151h105m-105 29h105m-70-56v89m35 0v-89m-17 103v43"/>
+          <rect x="175" y="210" width="117" height="17" rx="4" fill="#2866ca"/>
+          <path fill="#99dedd" d="M0 260h460v60H0Z"/>
+          <path fill="#edf8ff" d="M202 260h64l70 60H130Z"/>
+          <use href="#tree" transform="translate(53 269) scale(1.42)" color="#46b9c7"/>
+          <use href="#tree" x="99" y="276" color="#79dad1"/>
+          <use href="#tree" transform="translate(391 270) scale(1.55)" color="#4bbec8"/>
+          <use href="#tree" x="429" y="270" color="#7cdbd3"/>
+          <path fill="#398dd6" d="M0 246Q35 220 58 265Q85 246 109 278Q146 255 170 291L0 320ZM460 249Q425 230 402 265Q370 250 356 277Q325 261 305 294L460 320Z"/>
+          <path fill="#2466be" d="M0 279Q83 270 176 320H0ZM460 279Q364 278 282 320H460Z"/>
+        </svg>
+      </div>
+      <div class="credentials">
+        <h2>口令登录</h2>
+        <label for="staff-token">客服访问口令</label>
+        <div class="password">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 018 0v3m-4 5v2"/></svg>
+          <input id="staff-token" type="password" placeholder="请输入访问口令" autocomplete="off" aria-describedby="token-hint" required>
+          <button type="button" id="reveal" aria-label="显示口令" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 11-6 0 3 3 0 016 0"/></svg></button>
+        </div>
+        <button type="submit" class="primary" id="login-button">进入工作台 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <p id="token-hint">请使用服务启动时显示的口令，或项目配置中的固定口令。</p>
+        <p id="message" role="status" hidden></p>
+      </div>
+    </form>
+    <fieldset id="workspace" aria-label="人工工单" hidden>
+      <div class="toolbar">
+        <h1>客服工作台</h1>
+        <div class="tools">
+          <button id="refresh" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 10-1 7M20 4v6h-6"/></svg> 刷新工单</button>
+          <button id="logout" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6m0-8h11m-5-5 5 5-5 5"/></svg> 退出工作台</button>
+        </div>
+      </div>
+      <div class="filters" role="group" aria-label="按状态筛选">
+        <button type="button" data-filter="all"><span class="badge" data-status="all"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 9h8m-8 5h5"/></svg></span>全部工单<b>0</b></button>
+        <button type="button" data-filter="pending"><span class="badge" data-status="pending"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0M12 7v5l3 2"/></svg></span>待接单<b>0</b></button>
+        <button type="button" data-filter="in_progress"><span class="badge" data-status="in_progress"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-5a8 8 0 0116 0v6q0 4-7 4M4 12h4v6H4zM20 12h-4v6h4"/></svg></span>处理中<b>0</b></button>
+        <button type="button" data-filter="resolved"><span class="badge" data-status="resolved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0M8 12l3 3 5-6"/></svg></span>已完成<b>0</b></button>
+      </div>
+      <div class="toolbar">
+        <h2>工单列表</h2>
+        <input type="search" id="search" aria-label="搜索工单" placeholder="搜索工单编号、问题描述或接单人">
+      </div>
+      <div id="feedback"></div>
+      <div id="ticket-list"></div>
+      <p id="empty" role="status" hidden></p>
+    </fieldset>
+  </main>
+  <template id="ticket-template">
+    <article class="panel">
+      <div>
+        <div class="ticket-heading">
+          <span class="status"></span>
+          <code class="number"></code>
+        </div>
+        <h2 class="description" tabindex="-1"></h2>
+        <div class="details"><span class="time"></span><span class="assignee" hidden></span></div>
+      </div>
+      <div class="action">
+        <p class="resolution" hidden></p>
+        <form class="ticket-action" hidden>
+          <label class="claim-field" hidden>接单人<input class="claim-name" placeholder="请输入姓名" maxlength="40" required disabled></label>
+          <label class="resolve-field" hidden>给用户的处理结果<textarea class="resolve-text" placeholder="填写处理结果" rows="2" maxlength="1000" required disabled></textarea></label>
+          <button type="submit" class="primary"></button>
+        </form>
+      </div>
+    </article>
+  </template>
+  <script>
+    const one = (selector) => document.querySelector(selector);
+    const loginForm = one('#login');
+    const tokenInput = one('#staff-token');
+    const workspace = one('#workspace');
+    const ticketList = one('#ticket-list');
+    const template = one('#ticket-template');
+    const statuses = { pending: '待接单', in_progress: '处理中', resolved: '已完成' };
+    let staffToken = '';
+    const search = one('#search');
+    const filters = document.querySelectorAll('[data-filter]');
+    let activeFilter = 'all';
+
+    function filterTickets() {
+      const query = search.value.trim().toLowerCase();
+      const counts = { all: ticketList.childElementCount, pending: 0, in_progress: 0, resolved: 0 };
+      let visible = 0;
+      for (const card of ticketList.children) {
+        const status = card.querySelector('.status').dataset.status;
+        counts[status]++;
+        card.hidden = (activeFilter !== 'all' && status !== activeFilter) || !card.dataset.keywords.includes(query);
+        if (!card.hidden) visible++;
+      }
+      for (const button of filters) {
+        button.setAttribute('aria-pressed', String(activeFilter === button.dataset.filter));
+        button.querySelector('b').textContent = counts[button.dataset.filter];
+      }
+      one('#empty').hidden = visible > 0;
+      one('#empty').textContent = counts.all ? '没有符合当前条件的工单' : '暂无工单';
+    }
+
+    for (const button of filters) {
+      button.addEventListener('click', () => {
+        activeFilter = button.dataset.filter;
+        filterTickets();
+      });
+    }
+    search.addEventListener('input', filterTickets);
+    one('#reveal').addEventListener('click', () => {
+      const reveal = tokenInput.type === 'password';
+      tokenInput.type = reveal ? 'text' : 'password';
+      one('#reveal').setAttribute('aria-pressed', String(reveal));
+    });
+
+    function showMessage(text = '', error = false) {
+      const message = one('#message');
+      message.textContent = text;
+      message.dataset.error = error;
+      message.hidden = !text;
+    }
+
+    function closeWorkbench() {
+      staffToken = tokenInput.value = '';
+      tokenInput.type = 'password';
+      one('#reveal').setAttribute('aria-pressed', 'false');
+      search.value = '';
+      activeFilter = 'all';
+      one('.credentials').append(one('#message'));
+      ticketList.replaceChildren();
+      workspace.hidden = true;
+      loginForm.hidden = false;
+    }
+
+    async function request(path, method, input) {
+      const headers = { Authorization: `Bearer ${staffToken}` };
+      if (input) headers['Content-Type'] = 'application/json';
+      const response = await fetch(path, { method, headers, body: JSON.stringify(input), signal: AbortSignal.timeout(10000) });
+      const data = await response.json();
+      if (response.status === 401) closeWorkbench();
+      if (!response.ok) showMessage(data.error || '工单服务暂时不可用，请重试。', true);
+      return data;
+    }
+
+    async function run(operation) {
+      if (workspace.disabled) return;
+      const loginButton = one('#login-button');
+      workspace.disabled = loginButton.disabled = tokenInput.readOnly = true;
+      showMessage('正在请求工单服务…');
+      try { await operation(); }
+      catch { showMessage('无法连接工单服务，请重试。', true); }
+      finally { workspace.disabled = loginButton.disabled = tokenInput.readOnly = false; }
+    }
+
+    function ticketCard(ticket) {
+      const card = template.content.firstElementChild.cloneNode(true);
+      const field = (selector) => card.querySelector(selector);
+      card.dataset.keywords = [ticket.id, ticket.description, ticket.assignee].join(' ').toLowerCase();
+      field('.number').textContent = ticket.id;
+      field('.status').textContent = statuses[ticket.status];
+      field('.status').dataset.status = ticket.status;
+      field('.description').textContent = ticket.description;
+      field('.time').textContent = `更新于 ${new Date(ticket.updatedAt).toLocaleString('zh-CN')}`;
+      if (ticket.assignee) {
+        field('.assignee').textContent = `接单人：${ticket.assignee}`;
+        field('.assignee').hidden = false;
+      }
+      if (ticket.resolution) {
+        field('.resolution').textContent = `处理结果：${ticket.resolution}`;
+        field('.resolution').hidden = false;
+      }
+      if (ticket.status === 'resolved') return card;
+
+      const claiming = ticket.status === 'pending';
+      const form = field('.ticket-action');
+      const input = field(claiming ? '.claim-name' : '.resolve-text');
+      input.closest('label').hidden = input.disabled = form.hidden = false;
+      form.querySelector('button').textContent = claiming ? '接单' : '标记已完成';
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void run(async () => {
+          const body = claiming ? { action: 'claim', assignee: input.value } : { action: 'resolve', resolution: input.value };
+          const { ticket: updated, error } = await request(`/api/staff/tickets/${ticket.id}`, 'PATCH', body);
+          if (!updated) return;
+          const replacement = ticketCard(updated);
+          card.replaceWith(replacement);
+          filterTickets();
+          if (!replacement.hidden) replacement.querySelector('h2').focus();
+          if (!error) showMessage(claiming ? '已接单。' : '处理结果已发布。');
+        });
+      });
+      return card;
+    }
+
+    function loadTickets() {
+      return run(async () => {
+        const { tickets } = await request('/api/staff/tickets', 'GET');
+        if (!tickets) return;
+        ticketList.replaceChildren(...tickets.map(ticketCard));
+        filterTickets();
+        one('#feedback').append(one('#message'));
+        loginForm.hidden = true;
+        tokenInput.value = '';
+        workspace.hidden = false;
+        showMessage();
+      });
+    }
+
+    loginForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (workspace.disabled) return;
+      staffToken = tokenInput.value.trim();
+      void loadTickets();
+    });
+    one('#refresh').addEventListener('click', () => void loadTickets());
+    one('#logout').addEventListener('click', () => {
+      closeWorkbench();
+      showMessage();
+      tokenInput.focus();
+    });
+  </script>
+</body>
+</html>

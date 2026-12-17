@@ -1,13 +1,20 @@
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { conversationSchema } from "./agent/conversation.js";
 import { askInConversation, askQuestion } from "./agent/index.js";
 import { questionSchema } from "./config.js";
+import { readJson, sendJson } from "./http.js";
 import { closeMilvus } from "./knowledge/milvus.js";
+import { createTicketApi } from "./tickets/http.js";
+import { TicketStore } from "./tickets/store.js";
 
 const pageUrl = new URL("../public/index.html", import.meta.url);
+const staffPageUrl = new URL("../public/staff.html", import.meta.url);
 const chatSchema = z.object({
   question: questionSchema,
   detail: z.enum(["brief", "detailed"]).optional(),
@@ -16,38 +23,10 @@ const chatSchema = z.object({
 const maxBodyBytes = 196_608;
 const agentError = "医院服务助手暂时无法回答，请稍后重试。";
 
-function sendJson(response: ServerResponse, status: number, body: object) {
-  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  response.end(JSON.stringify(body));
-}
-
 async function chat(request: IncomingMessage, response: ServerResponse, streaming: boolean) {
-  if (request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
-    sendJson(response, 415, { error: "请使用 JSON 提交问题。" });
-    return;
-  }
-
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > maxBodyBytes) {
-      sendJson(response, 413, { error: "请求内容过长。" });
-      request.resume();
-      return;
-    }
-    chunks.push(chunk);
-  }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    sendJson(response, 400, { error: "请求不是有效的 JSON。" });
-    return;
-  }
-
-  const input = chatSchema.safeParse(body);
+  const json = await readJson(request, response, maxBodyBytes);
+  if (!json) return;
+  const input = chatSchema.safeParse(json.body);
   if (!input.success) {
     sendJson(response, 400, { error: input.error.issues[0]?.message ?? "请检查提交的问题。" });
     return;
@@ -107,11 +86,17 @@ async function chat(request: IncomingMessage, response: ServerResponse, streamin
 
 const port = z.coerce.number().int().min(1).max(65535).parse(process.env.WEB_PORT || 3000);
 const host = "127.0.0.1";
+const configuredStaffToken = process.env.TICKET_STAFF_TOKEN?.trim();
+const staffToken = configuredStaffToken || randomBytes(18).toString("base64url");
+const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+const ticketStore = new TicketStore(resolve(projectRoot, process.env.TICKET_DB_PATH?.trim() || "data/tickets.sqlite"));
+const ticketApi = createTicketApi(ticketStore, staffToken);
+
 const server = createServer(async (request, response) => {
-  const path = request.url?.split("?")[0];
+  const path = request.url?.split("?")[0] ?? "";
   try {
-    if (path === "/" && (request.method === "GET" || request.method === "HEAD")) {
-      const page = await readFile(pageUrl);
+    if ((path === "/" || path === "/staff") && (request.method === "GET" || request.method === "HEAD")) {
+      const page = await readFile(path === "/staff" ? staffPageUrl : pageUrl);
       response.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Length": page.length,
@@ -122,16 +107,25 @@ const server = createServer(async (request, response) => {
       sendJson(response, 200, { agents: 1 });
     } else if ((path === "/api/chat" || path === "/api/chat/stream") && request.method === "POST") {
       await chat(request, response, path === "/api/chat/stream");
+    } else if (path === "/api/tickets" || path === "/api/tickets/lookup" || path === "/api/staff/tickets" || path.startsWith("/api/staff/tickets/")) {
+      await ticketApi(request, response, path);
     } else {
       sendJson(response, 404, { error: "页面或接口不存在。" });
     }
   } catch (error) {
-    if (!response.destroyed && !response.headersSent) sendJson(response, 400, { error: "无法读取请求。" });
+    if (!response.destroyed && !response.headersSent) sendJson(response, 500, { error: "服务暂时不可用，请稍后重试。" });
     if (!response.destroyed) console.error("Web request failed", error);
   }
 });
 
-server.listen(port, host, () => console.log(`医院服务助手网页已启动 http://${host}:${port}`));
+server.listen(port, host, () => {
+  console.log(`医院服务助手网页已启动 http://${host}:${port}`);
+  console.log(`客服工作台 http://${host}:${port}/staff`);
+  if (!configuredStaffToken) console.log(`本次启动的客服访问口令：${staffToken}`);
+});
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => server.close(closeMilvus));
+  process.once(signal, () => server.close(() => {
+    ticketStore.close();
+    closeMilvus();
+  }));
 }

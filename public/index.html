@@ -247,6 +247,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .sidebar-backdrop { display: none; }
     .workspace {
       --workspace-start: var(--rail);
+      --content-width: calc(708 * var(--u));
+      --content-gutter: calc(24 * var(--u));
       min-height: 100dvh;
       margin-left: var(--workspace-start);
       background:
@@ -256,6 +258,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         var(--page);
     }
     .sidebar-open .workspace { --workspace-start: calc(var(--rail) + 248px); }
+    .workspace:has(> .hero.thread-open) { --content-width: 48rem; }
     .topbar {
       position: sticky;
       z-index: 1;
@@ -285,7 +288,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     .hero, .composer-dock-inner {
-      width: min(calc(708 * var(--u)), calc(100% - 48 * var(--u)));
+      width: min(var(--content-width), calc(100% - 2 * var(--content-gutter)));
       margin-inline: auto;
     }
     .hero {
@@ -389,8 +392,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .chip[aria-pressed='true'] { border-color: #647bdb5e; background: #24283d; color: #dce2ff; }
     .send {
       display: flex;
+      min-width: calc(64 * var(--u));
       min-height: max(2.125rem, calc(36 * var(--u)));
       align-items: center;
+      justify-content: center;
       gap: calc(5 * var(--u));
       padding-inline: calc(9 * var(--u));
       border: 1px solid #b3bdff4d;
@@ -403,8 +408,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       white-space: nowrap;
       box-shadow: inset 0 1px 0 #ffffff28, 0 calc(3 * var(--u)) calc(9 * var(--u)) #333bdd45;
     }
-    .send:hover:not(:disabled) { filter: brightness(1.23); }
-    .send:disabled { opacity: .73; }
+    .send:hover { filter: brightness(1.23); }
     .send .icon { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
     .composer-notice { margin-top: calc(8 * var(--u)); color: #a9b9ec; }
 
@@ -573,6 +577,97 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .thread-actions button:hover { border-color: var(--muted); }
     .thread-actions .thread-confirm { border-color: transparent; background: #2459dc; color: #fff; }
     .thread-actions .thread-confirm[data-action='delete'] { background: #b62336; }
+    .ticket-dialog { width: 460px; }
+    .ticket-dialog textarea { min-height: 96px; resize: vertical; }
+    .ticket-hint { color: var(--muted); font-size: var(--text-small); }
+    .ticket-submitted { padding-inline: calc(var(--ticket-cell-padding) + 1px); color: #a3c4ff; }
+    [data-theme='light'] .ticket-submitted { color: #2054b0; }
+    .ticket-lookup-dialog {
+      --ticket-label-width: 5.5rem;
+      --ticket-cell-padding: 12px;
+      --ticket-row-gap: 8px;
+      width: 560px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100dvh - 24px);
+      padding: clamp(14px, 4vw, 24px);
+    }
+    .ticket-id-row {
+      display: grid;
+      grid-template-columns: calc(var(--ticket-label-width) - var(--ticket-row-gap)) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--ticket-row-gap);
+      padding-inline: calc(var(--ticket-cell-padding) + 1px);
+    }
+    .ticket-id-row input { min-width: 0; }
+    .ticket-copy {
+      display: grid;
+      place-items: center;
+      align-self: stretch;
+      min-width: 44px;
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--muted);
+    }
+    .ticket-copy .icon { width: 18px; height: 18px; }
+    .ticket-copy:enabled:is(:hover, :active) {
+      color: var(--blue);
+      border-color: var(--blue);
+      background: color-mix(in srgb, var(--blue) 10%, transparent);
+    }
+    .ticket-copy:disabled { opacity: .45; cursor: default; }
+    .ticket-copy-toast {
+      position: fixed;
+      z-index: 1;
+      inset-block-start: max(16px, env(safe-area-inset-top));
+      inset-inline: 0;
+      width: fit-content;
+      margin-inline: auto;
+      pointer-events: none;
+    }
+    .ticket-copy-toast:not(:empty) {
+      padding: 8px 16px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      box-shadow: 0 4px 16px #0003;
+      font-size: var(--text-small);
+      font-weight: 500;
+    }
+    .ticket-result {
+      max-height: min(20rem, 45dvh);
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .ticket-result table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-label); }
+    .ticket-result :is(th, td) { padding: 10px var(--ticket-cell-padding); vertical-align: top; }
+    .ticket-result tr + tr > * { border-top: 1px solid var(--line); }
+    .ticket-id-row label, .ticket-result th {
+      color: var(--muted);
+      font-size: var(--text-label);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .ticket-result th {
+      width: var(--ticket-label-width);
+      background: color-mix(in srgb, var(--text) 5%, transparent);
+      text-align: start;
+    }
+    .ticket-resolution { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ticket-status {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: color-mix(in srgb, currentColor 13%, transparent);
+      font-weight: 600;
+    }
+    .ticket-status[data-status='pending'] { color: #ffd083; }
+    .ticket-status[data-status='in_progress'] { color: #a3c4ff; }
+    .ticket-status[data-status='resolved'] { color: #88ddb2; }
+    [data-theme='light'] .ticket-status[data-status='pending'] { color: #8b5300; }
+    [data-theme='light'] .ticket-status[data-status='in_progress'] { color: #2054b0; }
+    [data-theme='light'] .ticket-status[data-status='resolved'] { color: #16633e; }
 
     :root[data-theme='light'] {
       --page: #fff;
@@ -613,7 +708,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       color: var(--light-accent); border-color: #c4d5f8; background: var(--light-hover);
     }
     [data-theme='light'] .send { --blue: #2459dc; --violet: #5141d9; box-shadow: 0 calc(3 * var(--u)) calc(8 * var(--u)) #3354cc33; }
-    [data-theme='light'] .send:hover:not(:disabled) { filter: brightness(.94); }
+    [data-theme='light'] .send:hover { filter: brightness(.94); }
     [data-theme='light'] .composer-notice, [data-theme='light'] .assistant-head, [data-theme='light'] .text-button { color: var(--light-accent); }
     [data-theme='light'] .text-button:hover { color: #163582; }
     [data-theme='light'] .card { --accent: #1f57c7; border-color: var(--line); background: linear-gradient(145deg, #fff, #f8faff 85%); }
@@ -652,7 +747,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
     @media (max-width: 1100px), (max-height: 740px) {
       :root { --u: clamp(.8px, min(100vw / 1440, 100dvh / 1008), 1px); }
-      .hero, .composer-dock-inner { width: min(calc(708 * var(--u)), calc(100% - 42 * var(--u))); }
+      .workspace { --content-gutter: calc(21 * var(--u)); }
     }
     @media (max-width: 760px) {
       .sidebar-open .workspace { --workspace-start: var(--rail); }
@@ -665,7 +760,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       .rail { padding-top: 10px; }
       .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
       .top-actions { gap: 8px; margin-inline-start: auto; }
-      .hero, .composer-dock-inner { width: calc(100% - 20px); }
+      .workspace { --content-gutter: 10px; }
       .hero { padding-top: 37px; }
       .user-message { max-width: 85%; }
       .assistant-message { max-width: 94%; }
@@ -687,7 +782,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       .theme-toggle span { display: none; }
       .voice-label { display: none; }
       .voice { width: calc(30 * var(--u)); }
-      .send .icon { display: none; }
+      .send[type='submit'] .icon { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -704,11 +799,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m13 6 6 6-6 6m6-6H5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15 15 5 5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.3a8.6 8.6 0 0 1-10.8-10.8A8.7 8.7 0 1 0 20.5 14.3Z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m16.2 6.7-1.4-1.4M6.7 6.7 5.3 5.3m13.4 0-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" stroke-width="2"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-resume" viewBox="0 0 24 24"><path d="M7 4.5v15L20 12z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></symbol>
     <symbol id="i-report" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8m-8 4h6"/></symbol>
     <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M20 7H6a2 2 0 0 1 0-4h12v4m2 0a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5m17 7h-5a2 2 0 0 0 0 4h5m-4.5-2h.1"/></symbol>
@@ -744,6 +842,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <header class="topbar">
       <span class="top-title">服务问答</span>
       <div class="top-actions">
+        <button class="chip" id="ticket-lookup-button" type="button">查工单</button>
         <button class="chip" id="new-chat" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>新对话</button>
         <button class="tile theme-toggle" id="theme-toggle" type="button" role="switch" aria-label="深色主题" aria-checked="false" title="切换到深色主题"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span aria-hidden="true">深色</span></button>
       </div>
@@ -771,7 +870,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <h2 class="assistant-head" id="assistant-heading"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>医院服务助手</h2>
             <p class="answer" id="answer" role="status" dir="auto"></p>
             <ul class="sources" id="sources" aria-label="参考知识库文档" hidden></ul>
-            <button class="text-button" id="stop" type="button" hidden>停止回答</button>
+            <button class="text-button" id="handoff-ticket" type="button" hidden></button>
             <button class="text-button" id="retry" type="button" hidden>重新查询 <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
           </div>
         </article>
@@ -835,6 +934,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </form>
   </dialog>
+  <dialog class="thread-dialog ticket-dialog" id="ticket-create-dialog" aria-labelledby="ticket-create-title">
+    <form id="ticket-create-form">
+      <h2 id="ticket-create-title">提交人工工单</h2>
+      <label class="thread-name-label" for="ticket-description">问题说明</label>
+      <textarea class="search-input" id="ticket-description" maxlength="1000" aria-describedby="ticket-description-hint" required autofocus></textarea>
+      <p class="ticket-hint" id="ticket-description-hint">客服会收到这段说明。请勿填写证件号、联系方式或病历资料。</p>
+      <p id="ticket-create-message" role="status" hidden></p>
+      <div class="thread-actions">
+        <button type="button" id="ticket-create-close">取消</button>
+        <button class="thread-confirm" type="submit" id="ticket-submit">确认提交</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="thread-dialog ticket-lookup-dialog" id="ticket-lookup-dialog" aria-labelledby="ticket-lookup-title">
+    <div class="ticket-copy-toast" id="ticket-copy-toast" role="status"></div>
+    <form id="ticket-lookup-form">
+      <h2 id="ticket-lookup-title">查询工单进度</h2>
+      <div class="ticket-id-row">
+        <label for="ticket-lookup-id">工单号</label>
+        <input class="search-input" id="ticket-lookup-id" placeholder="HD-…" maxlength="35" autocomplete="off" spellcheck="false" required autofocus>
+        <button class="ticket-copy" id="ticket-copy" type="button" aria-label="复制工单号" title="复制工单号" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>
+        </button>
+      </div>
+      <p id="ticket-lookup-message" role="status" hidden></p>
+      <div class="ticket-result" id="ticket-result" role="region" aria-label="工单进度" aria-live="polite" tabindex="0" hidden>
+        <table>
+          <tbody>
+            <tr><th scope="row">当前状态</th><td><span class="ticket-status" id="ticket-status"></span></td></tr>
+            <tr><th scope="row">更新时间</th><td id="ticket-time"></td></tr>
+            <tr><th scope="row">处理结果</th><td class="ticket-resolution" id="ticket-resolution"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="ticket-hint ticket-submitted" id="ticket-submitted" role="status" hidden></p>
+      <div class="thread-actions">
+        <button type="button" id="ticket-lookup-close">关闭</button>
+        <button class="thread-confirm" type="submit" id="ticket-lookup-submit">查询</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="search-dialog" aria-label="搜索相关问题">
     <input class="search-input" type="search" id="search-input" placeholder="搜索常见问题或对话" aria-label="搜索常见问题或对话" autocomplete="off">
     <div class="search-results" id="search-results"></div>
@@ -883,6 +1023,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const composer = one('#composer');
     const composerDock = one('.composer-dock');
     const sendButton = one('#send');
+    const sendLabel = sendButton.querySelector('span');
+    const sendIcon = sendButton.querySelector('use');
+    const composerLabels = { send: '发送问题', stop: '停止回答', resume: '继续回答' };
     const notice = one('#composer-notice');
     const searchDialog = one('#search-dialog');
     const searchBox = one('#search-input');
@@ -900,6 +1043,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const requests = new Map();
     const threadRows = new Map();
     const savedThreads = new WeakSet();
+    const ticketCreateDialog = one('#ticket-create-dialog');
+    const ticketLookupDialog = one('#ticket-lookup-dialog');
+    const ticketDescription = one('#ticket-description');
+    const ticketLookupId = one('#ticket-lookup-id');
+    const ticketCopyButton = one('#ticket-copy');
+    const ticketCopyToast = one('#ticket-copy-toast');
+    let ticketCopyToastTimer;
+    const ticketReceipts = new Map();
+    const ticketStatuses = { pending: '待接单', in_progress: '处理中', resolved: '已完成' };
+    let handoffKey;
     let threadAction;
     let expanded = false;
     let threads = loadThreads();
@@ -1002,7 +1155,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     function renderContext(turns) {
-      one('#context-messages').replaceChildren(...turns.map(({ question, answer, sources }) => {
+      one('#context-messages').replaceChildren(...turns.map((item) => {
+        const { question, answer, sources } = item;
         const turn = document.createElement('article');
         const heading = document.createElement('h2');
         const reply = document.createElement('div');
@@ -1022,9 +1176,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         renderAnswer(text, answer);
         renderSources(references, sources);
         reply.append(text, references);
+        if (item.handoffKey) {
+          const action = document.createElement('button');
+          action.className = 'text-button';
+          action.type = 'button';
+          renderTicketAction(action, item);
+          reply.append(action);
+        }
         turn.append(heading, reply);
         return turn;
       }));
+    }
+
+    function renderComposerButton() {
+      const request = requests.get(activeThreadId);
+      let action = 'send';
+      if (request?.controller) action = 'stop';
+      else if (request?.stopped && !promptBox.value.trim()) action = 'resume';
+      sendButton.type = action === 'send' ? 'submit' : 'button';
+      sendButton.title = composerLabels[action];
+      sendButton.setAttribute('aria-label', composerLabels[action]);
+      sendLabel.hidden = action !== 'send';
+      sendIcon.setAttribute('href', `#i-${action}`);
     }
 
     function renderChat() {
@@ -1038,7 +1211,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       one('.hero').classList.toggle('thread-open', Boolean(item));
       one('.cards').hidden = Boolean(item);
       one('#history').hidden = Boolean(item);
-      sendButton.disabled = Boolean(request?.controller);
+      renderComposerButton();
       promptBox.placeholder = item ? '可以继续追问，例如这个步骤能跳过吗？' : '请输入问题，例如如何预约挂号';
       renderContext(item ? (request ? thread.turns : thread.turns.slice(0, -1)) : []);
       if (!item) return;
@@ -1047,14 +1220,120 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const pending = Boolean(request?.controller);
       const answer = one('#answer');
       answer.setAttribute('aria-busy', pending);
-      renderAnswer(answer, item.error || item.answer || item.draft || '正在查询医院知识库…');
-      one('#stop').hidden = !pending;
+      renderAnswer(answer, item.error || item.answer || item.draft ||
+        (request?.stopped ? '回答已停止。' : '正在查询医院知识库…'));
       one('#retry').hidden = !item.error || pending;
       renderSources(one('#sources'), item.sources);
+      renderTicketAction(one('#handoff-ticket'), item);
+    }
+
+    function ticketReceipt(key) {
+      try { return localStorage.getItem(`hospital-ticket-${key}`) || ticketReceipts.get(key); }
+      catch { return ticketReceipts.get(key); }
+    }
+
+    function renderTicketAction(button, item) {
+      button.hidden = !item.handoffKey;
+      button.textContent = item.handoffKey && ticketReceipt(item.handoffKey) ? '查看人工工单' : '提交人工工单';
+      button.onclick = () => {
+        const receipt = ticketReceipt(item.handoffKey);
+        if (receipt) {
+          openTicketLookup(receipt);
+          return;
+        }
+        handoffKey = item.handoffKey;
+        ticketDescription.value = item.question.slice(0, ticketDescription.maxLength);
+        showTicketMessage('#ticket-create-message');
+        ticketCreateDialog.showModal();
+      };
+    }
+
+    function showTicketMessage(selector, message = '') {
+      const feedback = one(selector);
+      feedback.textContent = message;
+      feedback.hidden = !message;
+    }
+
+    function renderTicket(ticket) {
+      ticketLookupId.value = ticket.id;
+      const status = one('#ticket-status');
+      status.textContent = ticketStatuses[ticket.status];
+      status.dataset.status = ticket.status;
+      one('#ticket-time').textContent = new Date(ticket.updatedAt).toLocaleString('zh-CN');
+      one('#ticket-resolution').textContent = ticket.resolution || '暂无处理结果';
+      one('#ticket-result').hidden = false;
+    }
+
+    async function postTicket(path, input) {
+      try {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(10000),
+        });
+        const data = await response.json();
+        if (response.ok || (response.status === 409 && data.ticket)) return data;
+        return { error: data.error || '工单服务暂时不可用，请重试。' };
+      } catch {
+        return { error: '无法连接工单服务，请重试。' };
+      }
+    }
+
+    async function lookupTicket() {
+      const button = one('#ticket-lookup-submit');
+      if (button.disabled) return;
+      const close = one('#ticket-lookup-close');
+      const id = ticketLookupId.value.trim();
+      button.disabled = close.disabled = ticketLookupId.readOnly = true;
+      ticketCopyButton.disabled = true;
+      one('#ticket-result').hidden = true;
+      showTicketMessage('#ticket-submitted');
+      showTicketMessage('#ticket-lookup-message', '正在刷新…');
+      const { ticket, error } = await postTicket('/api/tickets/lookup', { id });
+      button.disabled = close.disabled = ticketLookupId.readOnly = false;
+      ticketCopyButton.disabled = !id;
+      if (!ticketLookupDialog.open) return;
+      showTicketMessage('#ticket-lookup-message', error);
+      if (ticket) renderTicket(ticket);
+    }
+
+    function openTicketLookup(id = '', ticket, error = '') {
+      ticketLookupId.value = id;
+      ticketCopyButton.disabled = !id;
+      ticketCopyToast.textContent = '';
+      one('#ticket-result').hidden = true;
+      showTicketMessage('#ticket-lookup-message', error);
+      showTicketMessage('#ticket-submitted', ticket && !error ? '工单已提交，请保存工单号。' : '');
+      ticketLookupDialog.showModal();
+      if (ticket) renderTicket(ticket);
+      else if (id) void lookupTicket();
+    }
+
+    async function submitTicket(event) {
+      event.preventDefault();
+      const button = one('#ticket-submit');
+      if (button.disabled) return;
+      const close = one('#ticket-create-close');
+      const key = handoffKey;
+      button.disabled = close.disabled = ticketDescription.readOnly = true;
+      showTicketMessage('#ticket-create-message', '正在提交…');
+      const { ticket, error } = await postTicket('/api/tickets', { idempotencyKey: key, description: ticketDescription.value });
+      button.disabled = close.disabled = ticketDescription.readOnly = false;
+      if (!ticket) {
+        showTicketMessage('#ticket-create-message', error);
+        return;
+      }
+      ticketReceipts.set(key, ticket.id);
+      try { localStorage.setItem(`hospital-ticket-${key}`, ticket.id); } catch { /* Keep the receipt for this page. */ }
+      ticketCreateDialog.close();
+      renderChat();
+      openTicketLookup(ticket.id, ticket, error);
     }
 
     function fillPrompt(question) {
       promptBox.value = question;
+      renderComposerButton();
       showNotice();
       promptBox.focus({ preventScroll: true });
     }
@@ -1143,7 +1422,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     function removeThread(threadId) {
-      cancelRequest(threadId);
+      requests.get(threadId)?.controller?.abort();
       requests.delete(threadId);
       threads = threads.filter(({ id }) => id !== threadId);
       if (activeThreadId === threadId) {
@@ -1261,15 +1540,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return { turns };
     }
 
-    function cancelRequest(threadId) {
-      const request = requests.get(threadId);
-      if (!request?.controller) return;
-      request.item.error = '查询已停止。';
-      delete request.item.draft;
-      request.controller.abort();
-      requests.set(threadId, { item: request.item });
-    }
-
     async function readAnswer(response, request) {
       if (!response.ok) throw new Error((await response.json()).error);
       if (!response.body) throw new Error('无法读取回答，请重新查询。');
@@ -1317,7 +1587,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         });
         const result = await readAnswer(response, request);
         if (signal.aborted) return;
-        thread.turns.push({ question: item.question, answer: result.answer, sources: result.sources });
+        const turn = { question: item.question, answer: result.answer, sources: result.sources };
+        if (result.route === 'human_handoff') turn.handoffKey = crypto.randomUUID();
+        thread.turns.push(turn);
         thread.conversation = result.conversation;
         thread.updatedAt = Date.now();
         requests.delete(thread.id);
@@ -1336,6 +1608,41 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
     for (const button of all('[data-action="search"]')) button.addEventListener('click', openSearch);
     for (const button of all('[data-question]')) button.addEventListener('click', () => fillPrompt(button.dataset.question));
+
+    one('#ticket-lookup-button').addEventListener('click', () => openTicketLookup());
+    one('#ticket-create-form').addEventListener('submit', submitTicket);
+    one('#ticket-lookup-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      void lookupTicket();
+    });
+    one('#ticket-create-close').addEventListener('click', () => ticketCreateDialog.close());
+    one('#ticket-lookup-close').addEventListener('click', () => ticketLookupDialog.close());
+    ticketCreateDialog.addEventListener('cancel', (event) => {
+      if (one('#ticket-submit').disabled) event.preventDefault();
+    });
+    ticketLookupDialog.addEventListener('cancel', (event) => {
+      if (one('#ticket-lookup-submit').disabled) event.preventDefault();
+    });
+    ticketLookupId.addEventListener('input', () => {
+      ticketCopyButton.disabled = !ticketLookupId.value.trim();
+      one('#ticket-result').hidden = true;
+      showTicketMessage('#ticket-lookup-message');
+      showTicketMessage('#ticket-submitted');
+    });
+    ticketCopyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(ticketLookupId.value.trim());
+      } catch {
+        ticketLookupId.focus();
+        ticketLookupId.select();
+        showTicketMessage('#ticket-lookup-message', '已选中工单号，请手动复制。');
+        return;
+      }
+      if (!ticketLookupDialog.open) return;
+      clearTimeout(ticketCopyToastTimer);
+      ticketCopyToast.textContent = '工单已复制';
+      ticketCopyToastTimer = setTimeout(() => { ticketCopyToast.textContent = ''; }, 2500);
+    });
 
     one('#thread-action-form').addEventListener('submit', submitThreadAction);
     threadName.addEventListener('input', () => threadName.setCustomValidity(''));
@@ -1392,14 +1699,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       fillPrompt('');
     });
     one('#more').addEventListener('click', () => { expanded = !expanded; renderHistory(); });
-    one('#stop').addEventListener('click', () => { cancelRequest(activeThreadId); renderChat(); });
+    sendButton.addEventListener('click', (event) => {
+      const request = requests.get(activeThreadId);
+      if (request?.controller) {
+        event.preventDefault();
+        request.controller.abort();
+        requests.set(activeThreadId, { item: request.item, stopped: true });
+        renderChat();
+      } else if (request?.stopped && !promptBox.value.trim()) {
+        event.preventDefault();
+        const thread = threads.find(({ id }) => id === activeThreadId);
+        if (thread) void ask(thread, request.item);
+      }
+    });
     one('#retry').addEventListener('click', () => {
       const thread = threads.find(({ id }) => id === activeThreadId);
       const request = requests.get(activeThreadId);
       if (thread && request) void ask(thread, request.item);
     });
     one('#clear-history').addEventListener('click', () => {
-      for (const id of requests.keys()) cancelRequest(id);
+      for (const request of requests.values()) request.controller?.abort();
       requests.clear();
       threads = [];
       activeThreadId = null;
@@ -1437,11 +1756,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     promptBox.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
-        if (!sendButton.disabled) composer.requestSubmit();
+        if (sendButton.type === 'submit') composer.requestSubmit();
       }
     });
     promptBox.addEventListener('input', () => {
       if (promptBox.value.trim()) showNotice();
+      renderComposerButton();
     });
 
     const pageStyle = document.documentElement.style;
@@ -1470,7 +1790,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) searchDialog.close();
     });
     document.addEventListener('keydown', (event) => {
-      if (!threadDialog.open && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (!document.querySelector('dialog[open]') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         openSearch();
       }
