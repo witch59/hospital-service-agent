@@ -1,13 +1,15 @@
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { createAgent } from "langchain";
-import { questionSchema } from "../config.js";
+import { traceable } from "langsmith/traceable";
+import { config, questionSchema } from "../config.js";
 import { retrieveKnowledge, type KnowledgeHit } from "../knowledge/retrieval.js";
 import { appendTurn, type Conversation } from "./conversation.js";
 import { createChatModel } from "./model.js";
 import { servicePrompt } from "./prompts.js";
 import { routeConversation, routeQuestion, type Route, type RoutingLabel } from "./routing.js";
 import { createKnowledgeTool, formatContext } from "./tools.js";
+import { citationIds } from "./citations.js";
 
 type AgentOptions = {
   model?: BaseChatModel;
@@ -15,8 +17,14 @@ type AgentOptions = {
   detail?: "brief" | "detailed";
   signal?: AbortSignal;
   onOutput?: (event: AnswerOutput) => void | Promise<void>;
+  traceId?: string;
 };
 
+export type QuestionInput = {
+  question: string;
+  conversation?: Conversation;
+  detail?: "brief" | "detailed";
+};
 export type AnswerOutput = { type: "delta"; text: string } | { type: "reset" };
 
 const detailInstructions = {
@@ -25,6 +33,7 @@ const detailInstructions = {
 };
 
 type Answer = { route: Route; answer: string; sources: KnowledgeHit[] };
+type RoutedAnswer = Answer & { routingLabel: RoutingLabel | "conversation_context" };
 
 const directAnswers = {
   human_handoff: "这件事需要医院工作人员协助。请通过医院公示的人工客服、导诊台或对应服务窗口联系，并按院方要求提供相关凭证。",
@@ -33,21 +42,22 @@ const directAnswers = {
   emergency_guidance: "请立即联系当地急救服务，由专业人员评估是否需要急诊。在中国大陆可拨打 120。已在院内请立即向现场医护人员求助。",
 };
 
-export async function askQuestion(question: string, options: AgentOptions = {}): Promise<Answer> {
+export async function askQuestion(question: string, options: AgentOptions = {}): Promise<RoutedAnswer> {
   const query = questionSchema.parse(question);
   const model = options.model ?? createChatModel();
   const route = await routeQuestion(query, model, options.signal);
-  return answerQuestion(route, query, query, model, options);
+  return { ...await answerQuestion(route, query, query, model, options), routingLabel: route };
 }
 
 export async function askInConversation(
   question: string,
   conversation: Conversation,
   options: AgentOptions = {},
-): Promise<Answer & { conversation: Conversation }> {
+): Promise<RoutedAnswer & { conversation: Conversation }> {
   const input = questionSchema.parse(question);
   const model = options.model ?? createChatModel();
-  const { route, query, stage, topic, memory, contextAnswer } = await routeConversation(input, conversation, model, options.signal);
+  const decision = await routeConversation(input, conversation, model, options.signal);
+  const { route, query, stage, topic, memory, contextAnswer } = decision;
   options.signal?.throwIfAborted();
   const serviceQuery = route === "process_consultation" || route === "wayfinding" ? query : null;
   const next = { ...conversation, stage, topic: serviceQuery === null ? conversation.topic : topic };
@@ -60,7 +70,25 @@ export async function askInConversation(
     result = await answerQuestion(route, serviceQuery, answerInput, model, options);
   }
   if (memory !== undefined) next.memory = memory;
-  return { ...result, conversation: appendTurn(next, input, result.answer) };
+  return { ...result, routingLabel: route, conversation: appendTurn(next, input, result.answer) };
+}
+
+export function runQuestion(input: QuestionInput, options: AgentOptions = {}) {
+  return traceable(async ({ question, conversation, detail }: QuestionInput) => {
+    const runOptions = { ...options, detail };
+    const result = conversation
+      ? await askInConversation(question, conversation, runOptions)
+      : { ...await askQuestion(question, runOptions), conversation: undefined };
+    options.signal?.throwIfAborted();
+    return result;
+  }, {
+    name: "hospital_service_agent",
+    ...(options.traceId ? { id: options.traceId } : {}),
+    metadata: {
+      embeddingModel: config.embeddingModel, collection: config.collection, topK: config.topK,
+      minScore: config.minScore, vectorWeight: config.vectorWeight, keywordWeight: config.keywordWeight,
+    },
+  })(input);
 }
 
 async function answerQuestion(
@@ -109,46 +137,53 @@ async function answerQuestion(
     ],
   };
   const runConfig = { recursionLimit: 8, signal: options.signal };
-  let last;
-  if (options.onOutput) {
-    const output = options.onOutput;
-    const stream = await agent.stream(input, { ...runConfig, streamMode: ["messages", "values"] });
-    let hasDraft = false;
-    let callingTool = false;
-    const resetDraft = async () => {
-      if (!hasDraft) return;
-      hasDraft = false;
-      await output({ type: "reset" });
-    };
-    for await (const [mode, data] of stream) {
-      options.signal?.throwIfAborted();
-      if (mode === "values") {
-        last = data.messages.at(-1);
-        if (ToolMessage.isInstance(last)) callingTool = false;
-        if (AIMessage.isInstance(last) && last.tool_calls?.length) {
-          callingTool = true;
-          await resetDraft();
-        }
-      } else {
-        const [chunk] = data;
-        if (!AIMessageChunk.isInstance(chunk)) continue;
-        if (chunk.tool_call_chunks?.length || chunk.tool_calls?.length) {
-          callingTool = true;
-          await resetDraft();
-        } else if (!callingTool && chunk.text) {
-          hasDraft = true;
-          await output({ type: "delta", text: chunk.text });
+  const answer = await traceable(async () => {
+    let last;
+    if (options.onOutput) {
+      const output = options.onOutput;
+      const stream = await agent.stream(input, { ...runConfig, streamMode: ["messages", "values"] });
+      let hasDraft = false;
+      let callingTool = false;
+      const resetDraft = async () => {
+        if (!hasDraft) return;
+        hasDraft = false;
+        await output({ type: "reset" });
+      };
+      for await (const [mode, data] of stream) {
+        options.signal?.throwIfAborted();
+        if (mode === "values") {
+          last = data.messages.at(-1);
+          if (ToolMessage.isInstance(last)) callingTool = false;
+          if (AIMessage.isInstance(last) && last.tool_calls?.length) {
+            callingTool = true;
+            await resetDraft();
+          }
+        } else {
+          const [chunk] = data;
+          if (!AIMessageChunk.isInstance(chunk)) continue;
+          if (chunk.tool_call_chunks?.length || chunk.tool_calls?.length) {
+            callingTool = true;
+            await resetDraft();
+          } else if (!callingTool && chunk.text) {
+            hasDraft = true;
+            await output({ type: "delta", text: chunk.text });
+          }
         }
       }
+    } else {
+      last = (await agent.invoke(input, runConfig)).messages.at(-1);
     }
-  } else {
-    last = (await agent.invoke(input, runConfig)).messages.at(-1);
-  }
-  if (!last || !AIMessage.isInstance(last) || last.tool_calls?.length || !last.text.trim()) {
-    throw new Error("Agent 未返回最终答案");
-  }
-  for (const [citation] of last.text.matchAll(/\[KB-[A-Z]+-\d+\]/g)) {
-    if (!sources.has(citation.slice(1, -1))) throw new Error(`Agent 引用了未检索到的文档 ${citation}`);
-  }
-  return { route, answer: last.text, sources: [...sources.values()] };
+    if (!last || !AIMessage.isInstance(last) || last.tool_calls?.length || !last.text.trim()) {
+      throw new Error("Agent 未返回最终答案");
+    }
+    return last.text;
+  }, { name: "answer_generation" })();
+  const citations = citationIds(answer);
+  await traceable(async (input: { citedIds: string[]; retrievedIds: string[] }) => {
+    for (const citation of input.citedIds) {
+      if (!input.retrievedIds.includes(citation)) throw new Error(`Agent 引用了未检索到的文档 [${citation}]`);
+    }
+    return { valid: true };
+  }, { name: "citation_validation" })({ citedIds: citations, retrievedIds: [...sources.keys()] });
+  return { route, answer, sources: [...sources.values()] };
 }

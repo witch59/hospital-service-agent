@@ -536,6 +536,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .transcript .answer { white-space: pre-wrap; }
     .transcript .sources { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)); margin-top: calc(14 * var(--u)); padding: 0; list-style: none; }
     .sources li { padding: calc(4 * var(--u)) calc(7 * var(--u)); border: 1px solid #34394f; border-radius: calc(5 * var(--u)); color: #aebbe9; font-size: var(--text-small); line-height: 1.45; }
+    .sources li:has(details) { width: 100%; }
+    .sources summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+    .source-origin { margin-top: 8px; overflow-wrap: anywhere; font-weight: 400; }
+    .source-text { margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid currentColor; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+    .trace-id { display: block; margin-top: 8px; font-size: var(--text-small); color: var(--muted); overflow-wrap: anywhere; user-select: text; }
     .transcript .text-button { margin-top: calc(10 * var(--u)); }
 
     [popover], dialog {
@@ -870,6 +875,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <h2 class="assistant-head" id="assistant-heading"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>医院服务助手</h2>
             <p class="answer" id="answer" role="status" dir="auto"></p>
             <ul class="sources" id="sources" aria-label="参考知识库文档" hidden></ul>
+            <small class="trace-id" id="trace-id" hidden></small>
             <button class="text-button" id="handoff-ticket" type="button" hidden></button>
             <button class="text-button" id="retry" type="button" hidden>重新查询 <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
           </div>
@@ -1145,13 +1151,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     function renderSources(target, sources = []) {
-      target.replaceChildren(...sources.map(({ id, sourceId }) => {
+      target.replaceChildren(...sources.map(({ id, sourceId, source, title, text }) => {
         const reference = document.createElement('li');
-        reference.textContent = id;
-        reference.title = sourceId;
+        if (typeof text !== 'string') {
+          reference.textContent = id;
+          reference.title = sourceId;
+          return reference;
+        }
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        const origin = document.createElement('p');
+        const excerpt = document.createElement('p');
+        summary.textContent = `[${id}] ${title || '查看原文'}`;
+        origin.className = 'source-origin';
+        origin.textContent = [sourceId, source].filter(Boolean).join(' · ');
+        excerpt.className = 'source-text';
+        excerpt.textContent = text;
+        details.append(summary, origin, excerpt);
+        reference.append(details);
         return reference;
       }));
       target.hidden = !target.childElementCount;
+    }
+
+    function renderTraceId(target, id) {
+      target.textContent = id ? `追踪编号 ${id}` : '';
+      target.hidden = !id;
     }
 
     function renderContext(turns) {
@@ -1175,7 +1200,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         references.setAttribute('aria-label', '参考知识库文档');
         renderAnswer(text, answer);
         renderSources(references, sources);
-        reply.append(text, references);
+        const trace = document.createElement('small');
+        trace.className = 'trace-id';
+        renderTraceId(trace, item.traceId);
+        reply.append(text, references, trace);
         if (item.handoffKey) {
           const action = document.createElement('button');
           action.className = 'text-button';
@@ -1224,6 +1252,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         (request?.stopped ? '回答已停止。' : '正在查询医院知识库…'));
       one('#retry').hidden = !item.error || pending;
       renderSources(one('#sources'), item.sources);
+      renderTraceId(one('#trace-id'), item.traceId);
       renderTicketAction(one('#handoff-ticket'), item);
     }
 
@@ -1541,6 +1570,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
 
     async function readAnswer(response, request) {
+      request.item.traceId = response.headers.get('X-Trace-Id') || undefined;
       if (!response.ok) throw new Error((await response.json()).error);
       if (!response.body) throw new Error('无法读取回答，请重新查询。');
 
@@ -1574,6 +1604,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       requests.set(thread.id, request);
       item.error = '';
       item.draft = '';
+      delete item.traceId;
       activeThreadId = thread.id;
       renderChat();
       one('#question').scrollIntoView({ block: 'nearest' });
@@ -1587,7 +1618,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         });
         const result = await readAnswer(response, request);
         if (signal.aborted) return;
-        const turn = { question: item.question, answer: result.answer, sources: result.sources };
+        const turn = { question: item.question, answer: result.answer, sources: result.sources, traceId: result.traceId || item.traceId };
         if (result.route === 'human_handoff') turn.handoffKey = crypto.randomUUID();
         thread.turns.push(turn);
         thread.conversation = result.conversation;

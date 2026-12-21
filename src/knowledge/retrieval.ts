@@ -1,4 +1,5 @@
 import { ConsistencyLevelEnum } from "@zilliz/milvus2-sdk-node";
+import { traceable } from "langsmith/traceable";
 import { config, questionSchema } from "../config.js";
 import type { ServiceIntent } from "./documents.js";
 import { embeddings, validateVector } from "./embeddings.js";
@@ -7,7 +8,13 @@ import { checkStatus, getMilvus, target } from "./milvus.js";
 
 export type KnowledgeHit = { id: string; text: string; source: string; sourceId: string; score: number };
 
-async function searchVectors(query: string, limit: number, intent?: ServiceIntent): Promise<KnowledgeHit[]> {
+type SearchInput = { query: string; limit: number; intent?: ServiceIntent };
+
+function documentsForTrace({ outputs }: { outputs: KnowledgeHit[] }) {
+  return { documents: outputs.map(({ text, ...metadata }) => ({ page_content: text, metadata })) };
+}
+
+const searchVectors = traceable(async ({ query, limit, intent }: SearchInput): Promise<KnowledgeHit[]> => {
   const milvus = getMilvus();
   const exists = await milvus.hasCollection(target);
   checkStatus(exists.status, "检查医院知识库");
@@ -36,24 +43,16 @@ async function searchVectors(query: string, limit: number, intent?: ServiceInten
       sourceId: String(hit.source_id),
       score: hit.score,
     }));
-}
+}, { name: "milvus_vector_search", run_type: "retriever", processOutputs: documentsForTrace });
 
-export async function retrieveKnowledge(
-  question: string,
-  intent?: ServiceIntent,
-  { topK = config.topK }: { topK?: number } = {},
-): Promise<KnowledgeHit[]> {
-  const query = questionSchema.parse(question).normalize("NFKC");
-  const { vectorWeight, keywordWeight } = config;
-  if (keywordWeight === 0) return searchVectors(query, topK, intent);
-  if (vectorWeight === 0) return searchKeywords(query, topK, intent);
+const searchBm25 = traceable(
+  ({ query, limit, intent }: SearchInput) => searchKeywords(query, limit, intent),
+  { name: "bm25_keyword_search", run_type: "retriever", processOutputs: documentsForTrace },
+);
 
-  const candidateLimit = Math.max(20, topK * 3);
-  const [vectors, keywords] = await Promise.all([
-    searchVectors(query, candidateLimit, intent),
-    searchKeywords(query, candidateLimit, intent),
-  ]);
-
+const fusion = traceable(async ({ vectors, keywords, vectorWeight, keywordWeight, topK }: {
+  vectors: KnowledgeHit[]; keywords: KnowledgeHit[]; vectorWeight: number; keywordWeight: number; topK: number;
+}) => {
   // Weighted reciprocal rank fusion combines BM25 and cosine rankings by document ID.
   const rrfK = 60;
   const fused = new Map<string, KnowledgeHit>();
@@ -67,4 +66,28 @@ export async function retrieveKnowledge(
   return [...fused.values()]
     .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
     .slice(0, topK);
+}, { name: "weighted_rrf_fusion", processOutputs: documentsForTrace });
+
+const hybridSearch = traceable(async ({ query, intent, topK }: {
+  query: string; intent?: ServiceIntent; topK: number;
+}): Promise<KnowledgeHit[]> => {
+  const { vectorWeight, keywordWeight } = config;
+  if (keywordWeight === 0) return searchVectors({ query, limit: topK, intent });
+  if (vectorWeight === 0) return searchBm25({ query, limit: topK, intent });
+
+  const candidateLimit = Math.max(20, topK * 3);
+  const [vectors, keywords] = await Promise.all([
+    searchVectors({ query, limit: candidateLimit, intent }),
+    searchBm25({ query, limit: candidateLimit, intent }),
+  ]);
+  return fusion({ vectors, keywords, vectorWeight, keywordWeight, topK });
+}, { name: "hybrid_retrieval", run_type: "retriever", processOutputs: documentsForTrace });
+
+export function retrieveKnowledge(
+  question: string,
+  intent?: ServiceIntent,
+  { topK = config.topK }: { topK?: number } = {},
+): Promise<KnowledgeHit[]> {
+  const query = questionSchema.parse(question).normalize("NFKC");
+  return hybridSearch({ query, intent, topK });
 }

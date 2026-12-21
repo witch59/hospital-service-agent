@@ -1,22 +1,25 @@
 import { once } from "node:events";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { askInConversation, askQuestion, type AnswerOutput } from "./agent/index.js";
+import { randomUUID } from "node:crypto";
+import { isTracingEnabled } from "langsmith";
+import { RunTree } from "langsmith/run_trees";
+import { runQuestion as ask, type QuestionInput } from "./agent/index.js";
+import { citedSources } from "./agent/citations.js";
 import { emptyConversation, type Conversation } from "./agent/conversation.js";
 import { config } from "./config.js";
 import { closeMilvus } from "./knowledge/milvus.js";
 import { retrieveKnowledge } from "./knowledge/retrieval.js";
 
-async function printAnswer<T extends Awaited<ReturnType<typeof askQuestion>>>(
-  ask: (onOutput: (event: AnswerOutput) => Promise<void>) => Promise<T>,
-) {
+async function printAnswer(input: QuestionInput) {
+  const traceId = isTracingEnabled() ? randomUUID() : undefined;
   let draft = "";
   const write = async (text: string) => {
     if (!stdout.write(text)) await once(stdout, "drain");
   };
-  let result: T;
+  let result: Awaited<ReturnType<typeof ask>>;
   try {
-    result = await ask(async (event) => {
+    result = await ask(input, { traceId, onOutput: async (event) => {
       if (event.type === "reset") {
         draft = "";
         await write("\n\n正在补充检索…\n");
@@ -24,17 +27,19 @@ async function printAnswer<T extends Awaited<ReturnType<typeof askQuestion>>>(
       }
       draft += event.text;
       await write(event.text);
-    });
+    } });
   } catch (error) {
     if (draft) await write("\n");
+    if (traceId) console.error(`LangSmith 追踪编号 ${traceId}`);
     throw error;
   }
   const { answer, sources } = result;
   const remaining = answer.startsWith(draft) ? answer.slice(draft.length) : `\n\n${answer}`;
   await write(`${remaining}\n`);
-  for (const hit of sources) {
-    if (answer.includes(`[${hit.id}]`)) console.log(`[${hit.id}] ${hit.source} · ${hit.sourceId}`);
+  for (const hit of citedSources(answer, sources)) {
+    console.log(`\n[${hit.id}] ${hit.source} · ${hit.sourceId}\n${hit.text}`);
   }
+  if (traceId) console.log(`LangSmith 追踪编号 ${traceId}`);
   return result;
 }
 
@@ -49,7 +54,7 @@ async function runQuestion(question: string, searchOnly: boolean) {
     }
     return;
   }
-  await printAnswer((onOutput) => askQuestion(question, { onOutput }));
+  await printAnswer({ question });
 }
 
 try {
@@ -73,8 +78,8 @@ try {
           continue;
         }
         try {
-          const result = await printAnswer((onOutput) => askInConversation(query, conversation, { onOutput }));
-          conversation = result.conversation;
+          const result = await printAnswer({ question: query, conversation });
+          conversation = result.conversation ?? conversation;
         } catch (error) {
           console.error(error instanceof Error ? error.message : String(error));
         }
@@ -90,4 +95,5 @@ try {
   process.exitCode = 1;
 } finally {
   closeMilvus();
+  if (isTracingEnabled()) await RunTree.getSharedClient().awaitPendingTraceBatches();
 }

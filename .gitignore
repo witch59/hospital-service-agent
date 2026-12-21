@@ -6,3 +6,5 @@ dist/
 coverage/
 *.log
 /data/tickets.sqlite*
+/data/traces/
+/data/evaluations/

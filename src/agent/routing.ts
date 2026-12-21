@@ -1,5 +1,6 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { traceable } from "langsmith/traceable";
 import { z } from "zod";
 import { questionSchema } from "../config.js";
 import { serviceIntent } from "../knowledge/documents.js";
@@ -20,18 +21,22 @@ const conversationDecisionSchema = z.object({
   contextAnswer: z.string().trim().min(1).max(600).nullish(),
 });
 
-export async function routeQuestion(question: string, model: BaseChatModel, signal?: AbortSignal): Promise<RoutingLabel> {
-  const response = await model.invoke([new SystemMessage(routingPrompt), new HumanMessage(question)], { signal });
-  const parsed = routingLabelSchema.safeParse(response.text.trim());
-  if (!parsed.success) throw new Error("聊天模型返回的问句分类无效");
-  return parsed.data;
+export function routeQuestion(question: string, model: BaseChatModel, signal?: AbortSignal): Promise<RoutingLabel> {
+  return traceable(async (query: string) => {
+    const response = await model.invoke([new SystemMessage(routingPrompt), new HumanMessage(query)], { signal });
+    const parsed = routingLabelSchema.safeParse(response.text.trim());
+    if (!parsed.success) throw new Error("聊天模型返回的问句分类无效");
+    return parsed.data;
+  }, { name: "intent_routing" })(question);
 }
 
-export async function routeConversation(question: string, conversation: Conversation, model: BaseChatModel, signal?: AbortSignal) {
-  const response = await model.invoke([
-    new SystemMessage(conversationRoutingPrompt),
-    new HumanMessage(JSON.stringify({ question, conversation })),
-  ], { signal });
-  const json = response.text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
-  return conversationDecisionSchema.parse(JSON.parse(json));
+export function routeConversation(question: string, conversation: Conversation, model: BaseChatModel, signal?: AbortSignal) {
+  return traceable(async (input: { question: string; conversation: Conversation }) => {
+    const response = await model.invoke([
+      new SystemMessage(conversationRoutingPrompt),
+      new HumanMessage(JSON.stringify(input)),
+    ], { signal });
+    const json = response.text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
+    return conversationDecisionSchema.parse(JSON.parse(json));
+  }, { name: "intent_routing_and_query_rewrite" })({ question, conversation });
 }

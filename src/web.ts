@@ -1,12 +1,15 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { isTracingEnabled } from "langsmith";
+import { RunTree } from "langsmith/run_trees";
 import { conversationSchema } from "./agent/conversation.js";
-import { askInConversation, askQuestion } from "./agent/index.js";
+import { runQuestion } from "./agent/index.js";
+import { citedSources } from "./agent/citations.js";
 import { questionSchema } from "./config.js";
 import { readJson, sendJson } from "./http.js";
 import { closeMilvus } from "./knowledge/milvus.js";
@@ -38,6 +41,8 @@ async function chat(request: IncomingMessage, response: ServerResponse, streamin
     if (!response.writableEnded) controller.abort();
   });
   if (response.destroyed) return;
+  const traceId = isTracingEnabled() ? randomUUID() : undefined;
+  if (traceId) response.setHeader("X-Trace-Id", traceId);
   const sendEvent = async (event: object) => {
     signal.throwIfAborted();
     if (!response.write(`${JSON.stringify(event)}\n`)) {
@@ -54,18 +59,14 @@ async function chat(request: IncomingMessage, response: ServerResponse, streamin
       });
       response.flushHeaders();
     }
-    const { question, detail, conversation } = input.data;
-    const options = { detail, signal, onOutput: streaming ? sendEvent : undefined };
-    const result = conversation
-      ? await askInConversation(question, conversation, options)
-      : { ...await askQuestion(question, options), conversation: undefined };
+    const result = await runQuestion(input.data, { traceId, signal, onOutput: streaming ? sendEvent : undefined });
     signal.throwIfAborted();
     const { route, answer, sources, conversation: next } = result;
-    const references = sources.filter(({ id }) => answer.includes(`[${id}]`));
     const payload = {
+      traceId,
       route,
       answer,
-      sources: references.map(({ id, sourceId }) => ({ id, sourceId })),
+      sources: citedSources(answer, sources),
       conversation: next,
     };
     if (streaming) {
@@ -75,11 +76,11 @@ async function chat(request: IncomingMessage, response: ServerResponse, streamin
     }
   } catch (error) {
     if (signal.aborted || response.destroyed) return;
-    console.error("Agent request failed", error instanceof Error ? error.message : error);
+    console.error("Agent request failed", traceId, error instanceof Error ? error.message : String(error));
     if (response.headersSent) {
-      response.end(`${JSON.stringify({ type: "error", error: agentError })}\n`);
+      response.end(`${JSON.stringify({ type: "error", error: agentError, traceId })}\n`);
     } else {
-      sendJson(response, 502, { error: agentError });
+      sendJson(response, 502, { error: agentError, traceId });
     }
   }
 }
@@ -124,8 +125,9 @@ server.listen(port, host, () => {
   if (!configuredStaffToken) console.log(`本次启动的客服访问口令：${staffToken}`);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => server.close(() => {
+  process.once(signal, () => server.close(async () => {
     ticketStore.close();
     closeMilvus();
+    if (isTracingEnabled()) await RunTree.getSharedClient().awaitPendingTraceBatches();
   }));
 }

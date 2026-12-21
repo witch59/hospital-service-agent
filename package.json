@@ -11,6 +11,7 @@
     "rag:ingest": "tsx --env-file=.env scripts/ingest.ts",
     "rag:search": "tsx --env-file=.env src/index.ts --search-only",
     "rag:tune": "tsx --env-file=.env scripts/tune-weights.ts",
+    "agent:eval": "tsx --env-file=.env scripts/evaluate-agent.ts",
     "milvus:check": "tsx --env-file=.env scripts/check-milvus.ts",
     "typecheck": "tsc --noEmit",
     "check": "tsx --test tests/*.test.ts"
@@ -21,6 +22,7 @@
     "@langchain/openai": "^1.8.6",
     "@zilliz/milvus2-sdk-node": "^3.0.11",
     "langchain": "^1.6.10",
+    "langsmith": "0.14.5",
     "yaml": "^2.9.0",
     "zod": "^4.6.7"
   },
