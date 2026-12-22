@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { AIMessageChunk, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
@@ -12,6 +14,97 @@ class ScriptedChatModel extends FakeListChatModel {
     return this;
   }
 }
+
+const concurrencyError = "Concurrency limit exceeded for account, please retry later";
+
+test("模型并发限流自动重试，连续失败时最多重试三次", async (t) => {
+  let requests = 0;
+  let recover = true;
+  const server = createServer((request, response) => {
+    request.resume();
+    requests++;
+    if (!recover || requests === 1) {
+      response.writeHead(429, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ error: { message: concurrencyError } }));
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({
+      id: "mock-completion", object: "chat.completion", model: "mock-model", created: 0,
+      choices: [{ index: 0, message: { role: "assistant", content: "human_handoff" }, finish_reason: "stop" }],
+    }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const env = { OPENAI_API_KEY: "test-key", OPENAI_MODEL: "mock-model", OPENAI_BASE_URL: `http://127.0.0.1:${address.port}/v1` };
+  const previous = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const result = await askQuestion("我要找人工");
+  assert.equal(result.route, "human_handoff");
+  assert.equal(requests, 2);
+
+  recover = false;
+  requests = 0;
+  await assert.rejects(askQuestion("我要找人工"), /Concurrency limit exceeded/);
+  assert.equal(requests, 4);
+});
+
+test("流式回答中断后重试，清除旧草稿并且只保存一次对话", async () => {
+  const question = "怎么预约挂号？";
+  const answer = "请通过医院公示入口办理。[KB-REG-001]";
+  const routing = JSON.stringify({ route: "process_consultation", query: question, stage: "unknown", topic: "预约挂号" });
+  class InterruptedModel extends ScriptedChatModel {
+    attempts = 0;
+
+    override async *_streamResponseChunks(...args: Parameters<ScriptedChatModel["_streamResponseChunks"]>) {
+      if (++this.attempts === 1) {
+        const chunk = new ChatGenerationChunk({ text: "未完成", message: new AIMessageChunk("未完成") });
+        yield chunk;
+        await args[2]?.handleLLMNewToken(chunk.text, undefined, undefined, undefined, undefined, { chunk });
+        throw new Error(concurrencyError);
+      }
+      yield* super._streamResponseChunks(...args);
+    }
+  }
+
+  const model = new InterruptedModel({ responses: [routing, routing, answer] });
+  const outputs: AnswerOutput[] = [];
+  const result = await askInConversation(question, emptyConversation, {
+    model,
+    retrieve: async () => [{ id: "KB-REG-001", text: answer, source: "registration.md", sourceId: "demo", score: 1 }],
+    onOutput: (event) => { outputs.push(event); },
+  });
+  assert.equal(model.attempts, 2);
+  assert.deepEqual(outputs.slice(0, 2), [{ type: "delta", text: "未完成" }, { type: "reset" }]);
+  assert.equal(outputs.slice(2).map((event) => event.type === "delta" ? event.text : "").join(""), answer);
+  assert.deepEqual(result.conversation.turns, [{ question, answer }]);
+  assert.deepEqual(emptyConversation.turns, []);
+});
+
+test("取消问答会中止等待并停止重试", async () => {
+  const controller = new AbortController();
+  let attempts = 0;
+  class FailingModel extends ScriptedChatModel {
+    override async _generate(): Promise<never> {
+      attempts++;
+      setTimeout(() => controller.abort(), 50);
+      throw new Error(concurrencyError);
+    }
+  }
+  const model = new FailingModel({ responses: [] });
+  await assert.rejects(askQuestion("我要找人工", { model, signal: controller.signal }), { name: "AbortError" });
+  assert.equal(attempts, 1);
+});
 
 test("读取医院服务文档并保留引用和意图", async () => {
   const documents = await loadServiceDocuments();

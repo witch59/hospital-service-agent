@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { createAgent } from "langchain";
@@ -42,11 +43,43 @@ const directAnswers = {
   emergency_guidance: "请立即联系当地急救服务，由专业人员评估是否需要急诊。在中国大陆可拨打 120。已在院内请立即向现场医护人员求助。",
 };
 
+const maxRetries = 3;
+
+async function retryQuestion<T>(options: AgentOptions, attempt: (options: AgentOptions) => Promise<T>): Promise<T> {
+  const output = options.onOutput;
+  let hasDraft = false;
+  const runOptions: AgentOptions = {
+    ...options,
+    onOutput: output ? async (event) => {
+      hasDraft = event.type === "delta";
+      await output(event);
+    } : undefined,
+  };
+
+  for (let retries = 0; ; retries++) {
+    options.signal?.throwIfAborted();
+    try {
+      const result = await attempt(runOptions);
+      options.signal?.throwIfAborted();
+      return result;
+    } catch (error) {
+      options.signal?.throwIfAborted();
+      if (retries === maxRetries || (error instanceof Error && error.name === "AbortError")) throw error;
+      if (hasDraft) await runOptions.onOutput?.({ type: "reset" });
+      console.warn(`Agent 问答失败，准备第 ${retries + 1}/${maxRetries} 次重试`, options.traceId ?? "", error instanceof Error ? error.message : String(error));
+      await delay(1000 * 2 ** retries, undefined, { signal: options.signal });
+    }
+  }
+}
+
 export async function askQuestion(question: string, options: AgentOptions = {}): Promise<RoutedAnswer> {
   const query = questionSchema.parse(question);
-  const model = options.model ?? createChatModel();
-  const route = await routeQuestion(query, model, options.signal);
-  return { ...await answerQuestion(route, query, query, model, options), routingLabel: route };
+  // The whole question owns the retry budget, including errors during streaming.
+  const model = options.model ?? createChatModel(0);
+  return retryQuestion(options, async (runOptions) => {
+    const route = await routeQuestion(query, model, runOptions.signal);
+    return { ...await answerQuestion(route, query, query, model, runOptions), routingLabel: route };
+  });
 }
 
 export async function askInConversation(
@@ -55,22 +88,24 @@ export async function askInConversation(
   options: AgentOptions = {},
 ): Promise<RoutedAnswer & { conversation: Conversation }> {
   const input = questionSchema.parse(question);
-  const model = options.model ?? createChatModel();
-  const decision = await routeConversation(input, conversation, model, options.signal);
-  const { route, query, stage, topic, memory, contextAnswer } = decision;
-  options.signal?.throwIfAborted();
-  const serviceQuery = route === "process_consultation" || route === "wayfinding" ? query : null;
-  const next = { ...conversation, stage, topic: serviceQuery === null ? conversation.topic : topic };
-  let result: Answer;
-  if (route === "conversation_context") {
-    if (!contextAnswer) throw new Error("聊天模型未返回上下文答复");
-    result = { route, answer: contextAnswer, sources: [] };
-  } else {
-    const answerInput = JSON.stringify({ question: input, query: serviceQuery, conversation: next });
-    result = await answerQuestion(route, serviceQuery, answerInput, model, options);
-  }
-  if (memory !== undefined) next.memory = memory;
-  return { ...result, routingLabel: route, conversation: appendTurn(next, input, result.answer) };
+  const model = options.model ?? createChatModel(0);
+  return retryQuestion(options, async (runOptions) => {
+    const decision = await routeConversation(input, conversation, model, runOptions.signal);
+    const { route, query, stage, topic, memory, contextAnswer } = decision;
+    runOptions.signal?.throwIfAborted();
+    const serviceQuery = route === "process_consultation" || route === "wayfinding" ? query : null;
+    const next = { ...conversation, stage, topic: serviceQuery === null ? conversation.topic : topic };
+    let result: Answer;
+    if (route === "conversation_context") {
+      if (!contextAnswer) throw new Error("聊天模型未返回上下文答复");
+      result = { route, answer: contextAnswer, sources: [] };
+    } else {
+      const answerInput = JSON.stringify({ question: input, query: serviceQuery, conversation: next });
+      result = await answerQuestion(route, serviceQuery, answerInput, model, runOptions);
+    }
+    if (memory !== undefined) next.memory = memory;
+    return { ...result, routingLabel: route, conversation: appendTurn(next, input, result.answer) };
+  });
 }
 
 export function runQuestion(input: QuestionInput, options: AgentOptions = {}) {

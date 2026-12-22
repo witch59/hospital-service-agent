@@ -1,6 +1,6 @@
 import { ChatOpenAI } from "@langchain/openai";
 
-export function createChatModel() {
+export function createChatModel(maxRetries = 1) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   const model = process.env.OPENAI_MODEL?.trim();
   const baseURL = process.env.OPENAI_BASE_URL?.trim();
@@ -10,6 +10,6 @@ export function createChatModel() {
     model,
     configuration: baseURL ? { baseURL } : undefined,
     timeout: 35_000,
-    maxRetries: 1,
+    maxRetries,
   });
 }

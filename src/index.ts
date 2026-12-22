@@ -22,7 +22,7 @@ async function printAnswer(input: QuestionInput) {
     result = await ask(input, { traceId, onOutput: async (event) => {
       if (event.type === "reset") {
         draft = "";
-        await write("\n\n正在补充检索…\n");
+        await write("\n\n正在重新生成回答…\n");
         return;
       }
       draft += event.text;
