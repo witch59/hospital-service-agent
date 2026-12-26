@@ -19,7 +19,7 @@ const row: EvaluationCase = {
 
 test("评测根据实际 Agent 输出定位路由、召回、引用与证据错误", async () => {
   const run = (route: string, hits: typeof hit[], answer: string) => runQuestion({ question: row.query }, {
-    model: new ScriptedChatModel({ responses: [route, answer] }),
+    model: new ScriptedChatModel({ responses: [route, answer, answer, answer, answer] }),
     retrieve: async () => hits,
   });
   assert.equal((await assessAnswer(row, await run("wayfinding", [], ""))).verdict, "routing_error");

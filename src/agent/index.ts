@@ -1,12 +1,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import { createAgent } from "langchain";
+import { createAgent, createMiddleware } from "langchain";
 import { traceable } from "langsmith/traceable";
 import { config, questionSchema } from "../config.js";
+import type { ServiceIntent } from "../knowledge/documents.js";
 import { retrieveKnowledge, type KnowledgeHit } from "../knowledge/retrieval.js";
 import { appendTurn, type Conversation } from "./conversation.js";
-import { createChatModel } from "./model.js";
+import { createChatModel, createRoutingModel } from "./model.js";
 import { servicePrompt } from "./prompts.js";
 import { routeConversation, routeQuestion, type Route, type RoutingLabel } from "./routing.js";
 import { createKnowledgeTool, formatContext } from "./tools.js";
@@ -48,8 +49,20 @@ const maxRetries = 3;
 async function retryQuestion<T>(options: AgentOptions, attempt: (options: AgentOptions) => Promise<T>): Promise<T> {
   const output = options.onOutput;
   let hasDraft = false;
+  const retrieved = new Map<string, Promise<KnowledgeHit[]>>();
   const runOptions: AgentOptions = {
     ...options,
+    retrieve: (query, intent, settings) => {
+      const key = JSON.stringify([query, intent, settings?.topK]);
+      const cached = retrieved.get(key);
+      if (cached) return cached;
+      const result = (options.retrieve ?? retrieveKnowledge)(query, intent, settings).catch((error) => {
+        retrieved.delete(key);
+        throw error;
+      });
+      retrieved.set(key, result);
+      return result;
+    },
     onOutput: output ? async (event) => {
       hasDraft = event.type === "delta";
       await output(event);
@@ -76,8 +89,10 @@ export async function askQuestion(question: string, options: AgentOptions = {}):
   const query = questionSchema.parse(question);
   // The whole question owns the retry budget, including errors during streaming.
   const model = options.model ?? createChatModel(0);
+  const routingModel = options.model ?? createRoutingModel(model);
+  let route: RoutingLabel | undefined;
   return retryQuestion(options, async (runOptions) => {
-    const route = await routeQuestion(query, model, runOptions.signal);
+    route ??= await routeQuestion(query, routingModel, runOptions.signal);
     return { ...await answerQuestion(route, query, query, model, runOptions), routingLabel: route };
   });
 }
@@ -89,21 +104,25 @@ export async function askInConversation(
 ): Promise<RoutedAnswer & { conversation: Conversation }> {
   const input = questionSchema.parse(question);
   const model = options.model ?? createChatModel(0);
+  const routingModel = options.model ?? createRoutingModel(model);
+  let decision: Awaited<ReturnType<typeof routeConversation>> | undefined;
   return retryQuestion(options, async (runOptions) => {
-    const decision = await routeConversation(input, conversation, model, runOptions.signal);
-    const { route, query, stage, topic, memory, contextAnswer } = decision;
+    decision ??= await routeConversation(input, conversation, routingModel, runOptions.signal);
+    const { route, query, secondaryQuery, stage, topic, memory, contextAnswer } = decision;
     runOptions.signal?.throwIfAborted();
     const serviceQuery = route === "process_consultation" || route === "wayfinding" ? query : null;
     const next = { ...conversation, stage, topic: serviceQuery === null ? conversation.topic : topic };
+    if (memory !== undefined) next.memory = memory;
     let result: Answer;
     if (route === "conversation_context") {
       if (!contextAnswer) throw new Error("聊天模型未返回上下文答复");
       result = { route, answer: contextAnswer, sources: [] };
     } else {
-      const answerInput = JSON.stringify({ question: input, query: serviceQuery, conversation: next });
-      result = await answerQuestion(route, serviceQuery, answerInput, model, runOptions);
+      const answerInput = JSON.stringify({ question: input, query: serviceQuery, conversation: {
+        ...next, turns: next.turns.slice(-1),
+      } });
+      result = await answerQuestion(route, serviceQuery, answerInput, model, runOptions, secondaryQuery);
     }
-    if (memory !== undefined) next.memory = memory;
     return { ...result, routingLabel: route, conversation: appendTurn(next, input, result.answer) };
   });
 }
@@ -132,6 +151,7 @@ async function answerQuestion(
   answerInput: string,
   model: BaseChatModel,
   options: AgentOptions,
+  secondaryQuery?: string | null,
 ): Promise<Answer> {
   if (route === "emergency_guidance") {
     return { route: "out_of_scope", answer: directAnswers[route], sources: [] };
@@ -144,14 +164,24 @@ async function answerQuestion(
   }
 
   const sources = new Map<string, KnowledgeHit>();
-  const search = async (searchQuery: string) => {
+  const search = async (searchQuery: string, intent?: ServiceIntent, topK?: number) => {
     options.signal?.throwIfAborted();
-    const hits = await (options.retrieve ?? retrieveKnowledge)(searchQuery, route);
+    const hits = await (options.retrieve ?? retrieveKnowledge)(searchQuery, intent, topK === undefined ? undefined : { topK });
     options.signal?.throwIfAborted();
-    for (const hit of hits) sources.set(hit.id, hit);
     return hits;
   };
-  const initialHits = await search(query);
+  const addSources = (hits: KnowledgeHit[]) => {
+    const newHits = hits.filter((hit) => !sources.has(hit.id));
+    for (const hit of newHits) sources.set(hit.id, hit);
+    return newHits;
+  };
+  const otherIntent = route === "process_consultation" ? "wayfinding" : "process_consultation";
+  const initialResults = await Promise.all([
+    search(query, route),
+    ...(secondaryQuery ? [search(secondaryQuery, otherIntent, Math.min(config.topK, 3))] : []),
+  ]);
+  for (const hits of initialResults) addSources(hits);
+  const initialHits = [...sources.values()];
   if (!initialHits.length) {
     return {
       route,
@@ -160,10 +190,22 @@ async function answerQuestion(
     };
   }
 
-  const knowledgeTool = createKnowledgeTool(search);
+  let supplementalSearchUsed = false;
+  const knowledgeTool = createKnowledgeTool(async (searchQuery, intent) => {
+    if (supplementalSearchUsed) return [];
+    supplementalSearchUsed = true;
+    return addSources(await search(searchQuery, intent, Math.min(config.topK, 3)));
+  });
   const systemPrompt = options.detail ? `${servicePrompt}\n${detailInstructions[options.detail]}` : servicePrompt;
-  const agent = createAgent({ model, tools: [knowledgeTool], systemPrompt });
   const callId = "initial_hospital_knowledge_search";
+  const boundedSearch = createMiddleware({
+    name: "BoundedKnowledgeSearch",
+    wrapModelCall: (request, handler) => {
+      const searched = request.messages.some((message) => ToolMessage.isInstance(message) && message.tool_call_id !== callId);
+      return handler(searched ? { ...request, tools: [] } : request);
+    },
+  });
+  const agent = createAgent({ model, tools: [knowledgeTool], systemPrompt, middleware: [boundedSearch] });
   const input = {
     messages: [
       new HumanMessage(answerInput),
@@ -171,7 +213,7 @@ async function answerQuestion(
       new ToolMessage({ content: formatContext(initialHits), tool_call_id: callId }),
     ],
   };
-  const runConfig = { recursionLimit: 8, signal: options.signal };
+  const runConfig = { recursionLimit: 12, signal: options.signal };
   const answer = await traceable(async () => {
     let last;
     if (options.onOutput) {

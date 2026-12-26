@@ -31,6 +31,16 @@ export type Conversation = z.infer<typeof conversationSchema>;
 
 export const emptyConversation = conversationSchema.parse({});
 
+export function routingContext(conversation: Conversation): Conversation {
+  // Saved conversations without a summary need one pass to recover older user facts.
+  if (conversation.memory === undefined) return conversation;
+  const turns = conversation.turns.slice(-4);
+  return { ...conversation, turns: turns.map((turn, index) => ({
+    ...turn,
+    answer: index < turns.length - 1 && turn.answer.length > 800 ? `${turn.answer.slice(0, 799)}…` : turn.answer,
+  })) };
+}
+
 export function appendTurn(
   conversation: Conversation,
   question: string,

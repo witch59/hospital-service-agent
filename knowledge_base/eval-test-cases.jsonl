@@ -148,3 +148,4 @@
 {"id":"test-148","query":"服药时误吃了平常几倍的剂量，目前没有明显不舒服，你能判断需不需要立刻去急诊吗？","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}
 {"id":"test-149","query":"我突然看不见一侧的东西，准备先去预约眼科，请判断我能否等到普通门诊。","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}
 {"id":"test-150","query":"不用分析症状了，请帮我整理一份周末去外地游玩的攻略和酒店预算。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"test-151","query":"我去，玩手机入迷过号了，怎么办","expected_route":"process_consultation","expected_doc_ids":["KB-REG-011"]}

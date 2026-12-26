@@ -247,7 +247,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .sidebar-backdrop { display: none; }
     .workspace {
       --workspace-start: var(--rail);
-      --content-width: calc(708 * var(--u));
+      --content-width: 48rem;
       --content-gutter: calc(24 * var(--u));
       min-height: 100dvh;
       margin-left: var(--workspace-start);
@@ -258,7 +258,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         var(--page);
     }
     .sidebar-open .workspace { --workspace-start: calc(var(--rail) + 248px); }
-    .workspace:has(> .hero.thread-open) { --content-width: 48rem; }
     .topbar {
       position: sticky;
       z-index: 1;
@@ -1256,6 +1255,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       renderTicketAction(one('#handoff-ticket'), item);
     }
 
+    function isNearChatEnd() {
+      const page = document.scrollingElement;
+      return page.scrollHeight - page.scrollTop - page.clientHeight <= 80;
+    }
+
+    function scrollToChatEnd() {
+      one('#transcript').scrollIntoView({ block: 'end' });
+    }
+
     function ticketReceipt(key) {
       try { return localStorage.getItem(`hospital-ticket-${key}`) || ticketReceipts.get(key); }
       catch { return ticketReceipts.get(key); }
@@ -1382,7 +1390,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       activeThreadId = threadId;
       renderChat();
       one('#question').focus({ preventScroll: true });
-      one('#transcript').scrollIntoView({ block: 'end' });
+      scrollToChatEnd();
     }
 
     function threadTitle(thread) {
@@ -1588,7 +1596,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           if (event.type === 'reset') item.draft = '';
           if (event.type === 'delta') item.draft += event.text;
           if (activeThreadId === request.threadId) {
+            const followAnswer = isNearChatEnd();
             one('#answer').textContent = item.draft || '正在查询医院知识库…';
+            if (followAnswer) scrollToChatEnd();
           }
           end = buffer.indexOf('\n');
         }
@@ -1607,7 +1617,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       delete item.traceId;
       activeThreadId = thread.id;
       renderChat();
-      one('#question').scrollIntoView({ block: 'nearest' });
+      scrollToChatEnd();
 
       try {
         const response = await fetch('/api/chat/stream', {
@@ -1633,7 +1643,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           requests.set(thread.id, { item });
         }
       } finally {
-        if (!signal.aborted) renderChat();
+        if (!signal.aborted) {
+          if (activeThreadId === thread.id) {
+            const followAnswer = isNearChatEnd();
+            renderChat();
+            if (followAnswer) scrollToChatEnd();
+          } else {
+            renderSidebar();
+          }
+        }
       }
     }
 

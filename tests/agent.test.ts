@@ -8,6 +8,7 @@ import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { appendTurn, conversationSchema, emptyConversation, type Conversation } from "../src/agent/conversation.js";
 import { askInConversation, askQuestion, type AnswerOutput } from "../src/agent/index.js";
 import { loadServiceDocuments } from "../src/knowledge/documents.js";
+import { searchKeywords } from "../src/knowledge/keywords.js";
 
 class ScriptedChatModel extends FakeListChatModel {
   override bindTools() {
@@ -77,14 +78,19 @@ test("流式回答中断后重试，清除旧草稿并且只保存一次对话",
     }
   }
 
-  const model = new InterruptedModel({ responses: [routing, routing, answer] });
+  const model = new InterruptedModel({ responses: [routing, answer] });
+  let retrievals = 0;
   const outputs: AnswerOutput[] = [];
   const result = await askInConversation(question, emptyConversation, {
     model,
-    retrieve: async () => [{ id: "KB-REG-001", text: answer, source: "registration.md", sourceId: "demo", score: 1 }],
+    retrieve: async () => {
+      retrievals++;
+      return [{ id: "KB-REG-001", text: answer, source: "registration.md", sourceId: "demo", score: 1 }];
+    },
     onOutput: (event) => { outputs.push(event); },
   });
   assert.equal(model.attempts, 2);
+  assert.equal(retrievals, 1);
   assert.deepEqual(outputs.slice(0, 2), [{ type: "delta", text: "未完成" }, { type: "reset" }]);
   assert.equal(outputs.slice(2).map((event) => event.type === "delta" ? event.text : "").join(""), answer);
   assert.deepEqual(result.conversation.turns, [{ question, answer }]);
@@ -113,6 +119,14 @@ test("读取医院服务文档并保留引用和意图", async () => {
   assert.ok(pharmacy);
   assert.equal(pharmacy.metadata.intent, "wayfinding");
   assert.equal(pharmacy.metadata.source_id, "demo-outpatient-directory-v1");
+});
+
+test("直接查内科位置时召回包含具体楼层的门诊楼导览", async () => {
+  for (const query of ["内科在哪里", "本院内科门诊在几楼、怎么走？"]) {
+    const [hit] = await searchKeywords(query, 1, "wayfinding");
+    assert.equal(hit?.id, "KB-NAV-008");
+    assert.match(hit.text, /\| 3 楼（3F） \| 内科门诊 \|/);
+  }
 });
 
 test("服务问答先按意图检索，再把资料交给 Agent", async () => {
@@ -207,7 +221,7 @@ test("多轮追问检索复诊和报到指引，并保留用户明确说明的�
     });
     const [routing, answering] = modelInputs.splice(0);
     assert.deepEqual(routing, { question, conversation: before });
-    assert.deepEqual(answering, { question, query, conversation: { ...before, stage, topic } });
+    assert.deepEqual(answering, { question, query, conversation: { ...before, stage, topic, turns: before.turns.slice(-1) } });
     assert.equal(result.answer, `${answer}[${id}]`);
     assert.deepEqual(result.sources.map((hit) => hit.id), [id]);
     assert.equal(result.conversation.stage, stage);
@@ -215,6 +229,45 @@ test("多轮追问检索复诊和报到指引，并保留用户明确说明的�
   }
   assert.deepEqual(conversation.turns.map(({ question }) => question), turns.map(({ question }) => question));
   assert.deepEqual(emptyConversation.turns, []);
+});
+
+test("混合流程和位置的问题同时检索两类文档，并压缩发送给模型的历史", async () => {
+  const question = "在哪缴费，能刷医保不";
+  const query = "门诊缴费能否使用医保";
+  const secondaryQuery = "门诊缴费和医保窗口在哪里";
+  const memory = "用户已完成抽血。";
+  const conversation: Conversation = {
+    stage: "reports", topic: "报告查询", memory,
+    turns: Array.from({ length: 13 }, (_, i) => ({ question: `问题 ${i}`, answer: `回答 ${i}` })),
+  };
+  const answer = "门诊楼1楼西侧缴费。[KB-NAV-011] 可按医保结算指引核对。[KB-PAY-008]";
+  const inputs: { conversation: Conversation }[] = [];
+  const model = new ScriptedChatModel({
+    responses: [JSON.stringify({ route: "process_consultation", query, secondaryQuery, stage: "reports", topic: "缴费" }), answer],
+    callbacks: [{
+      handleChatModelStart(_model, batches) {
+        const message = batches.flat().find((entry) => HumanMessage.isInstance(entry));
+        if (message) inputs.push(JSON.parse(message.text));
+      },
+    }],
+  });
+  const searches: [string, string | undefined][] = [];
+  const result = await askInConversation(question, conversation, {
+    model,
+    retrieve: async (search, intent) => {
+      searches.push([search, intent]);
+      const id = intent === "wayfinding" ? "KB-NAV-011" : "KB-PAY-008";
+      return [{ id, text: id, score: 1, source: `${id}.md`, sourceId: "demo" }];
+    },
+  });
+  assert.deepEqual(searches, [[query, "process_consultation"], [secondaryQuery, "wayfinding"]]);
+  assert.deepEqual(result.sources.map((hit) => hit.id), ["KB-PAY-008", "KB-NAV-011"]);
+  assert.equal(inputs.length, 2);
+  assert.deepEqual(inputs[0].conversation.turns, conversation.turns.slice(-4));
+  assert.deepEqual(inputs[1].conversation.turns, conversation.turns.slice(-1));
+  assert.equal(inputs[1].conversation.memory, memory);
+  assert.equal(result.conversation.turns.length, 14);
+  assert.equal(result.answer, answer);
 });
 
 test("上下文问答记住该会话里的时间，另一会话有独立的上下文", async () => {
@@ -276,6 +329,13 @@ test("无法确定追问指代时先澄清，急症追问沿用急救指引", as
 test("流式回答补充检索时重置草稿，最后保存已验证引用的答案", async () => {
   const searchQuery = "复诊专用预约入口";
   class SupplementingModel extends ScriptedChatModel {
+    toolBindings: number[] = [];
+
+    override bindTools(tools: unknown[] = []) {
+      this.toolBindings.push(tools.length);
+      return this;
+    }
+
     override async *_streamResponseChunks(...args: Parameters<ScriptedChatModel["_streamResponseChunks"]>) {
       if (args[0].some((message) => ToolMessage.isInstance(message) && message.tool_call_id === "followup_search")) {
         yield* super._streamResponseChunks(...args);
@@ -316,6 +376,7 @@ test("流式回答补充检索时重置草稿，最后保存已验证引用的�
     onOutput: (output) => { outputs.push(output); },
   });
   assert.deepEqual(searches, [question, searchQuery]);
+  assert.deepEqual(model.toolBindings, [1, 0]);
   assert.deepEqual(outputs.slice(0, 2), [{ type: "delta", text: "草稿" }, { type: "reset" }]);
   assert.ok(outputs.length > 3);
   assert.equal(outputs.slice(2).map((output) => output.type === "delta" ? output.text : "").join(""), answer);

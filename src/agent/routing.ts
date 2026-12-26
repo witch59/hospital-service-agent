@@ -4,7 +4,7 @@ import { traceable } from "langsmith/traceable";
 import { z } from "zod";
 import { questionSchema } from "../config.js";
 import { serviceIntent } from "../knowledge/documents.js";
-import { memorySchema, topicSchema, visitStageSchema, type Conversation } from "./conversation.js";
+import { memorySchema, routingContext, topicSchema, visitStageSchema, type Conversation } from "./conversation.js";
 import { conversationRoutingPrompt, routingPrompt } from "./prompts.js";
 
 const routeSchema = z.enum([...serviceIntent.options, "human_handoff", "out_of_scope"]);
@@ -15,10 +15,13 @@ export type RoutingLabel = z.infer<typeof routingLabelSchema>;
 const conversationDecisionSchema = z.object({
   route: z.enum([...routingLabelSchema.options, "conversation_context"]),
   query: questionSchema.nullable(),
+  secondaryQuery: questionSchema.nullish(),
   stage: visitStageSchema,
   topic: topicSchema,
   memory: memorySchema.optional(),
   contextAnswer: z.string().trim().min(1).max(600).nullish(),
+}).refine((decision) => decision.route !== "conversation_context" || Boolean(decision.contextAnswer), {
+  message: "聊天模型未返回上下文答复",
 });
 
 export function routeQuestion(question: string, model: BaseChatModel, signal?: AbortSignal): Promise<RoutingLabel> {
@@ -38,5 +41,5 @@ export function routeConversation(question: string, conversation: Conversation, 
     ], { signal });
     const json = response.text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1");
     return conversationDecisionSchema.parse(JSON.parse(json));
-  }, { name: "intent_routing_and_query_rewrite" })({ question, conversation });
+  }, { name: "intent_routing_and_query_rewrite" })({ question, conversation: routingContext(conversation) });
 }
