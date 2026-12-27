@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
-import { assessAnswer, type EvaluationCase } from "../src/agent/evaluation.js";
-import { citedSources } from "../src/agent/citations.js";
-import { runQuestion } from "../src/agent/index.js";
+import { assessAnswer, caseSchema, type EvaluationCase } from "../src/agent/evaluation.js";
+import { citedSources, noEvidenceAnswer } from "../src/agent/citations.js";
+import { runQuestion, type AnswerOutput } from "../src/agent/index.js";
 
 class ScriptedChatModel extends FakeListChatModel {
   override bindTools() { return this; }
@@ -40,6 +40,57 @@ test("评测根据实际 Agent 输出定位路由、召回、引用与证据错�
   assert.deepEqual(citedSources(supported.answer, [hit, { ...hit, id: "KB-REG-004" }]), [{
     id: hit.id, sourceId: hit.sourceId, source: hit.source, title: "预约改期", text: hit.text,
   }]);
+});
+
+test("无引用的流式回答重试后仍不合格时清除草稿，评测归为引用错误", async () => {
+  const events: AnswerOutput[] = [];
+  const model = new ScriptedChatModel({ responses: [row.expected_route, ...Array(4).fill("可以改期。")] });
+  const result = runQuestion({ question: row.query }, {
+    model,
+    retrieve: async () => [hit],
+    onOutput: event => { events.push(event); },
+  });
+  const error = await result.catch((error: unknown) => error);
+  assert.ok(error instanceof Error);
+  const assessment = await assessAnswer(row, undefined, undefined, error.message);
+  assert.equal(assessment.verdict, "citation_error");
+  assert.match(assessment.reason, /缺少文档引用/);
+  assert.equal(events.filter(event => event.type === "reset").length, 4);
+  assert.equal(events.at(-1)?.type, "reset");
+});
+
+test("仅允许固定的资料不足提示省略引用，评测仍要求预期文档", async () => {
+  const output = await runQuestion({ question: row.query }, {
+    model: new ScriptedChatModel({ responses: [row.expected_route, noEvidenceAnswer] }),
+    retrieve: async () => [hit],
+  });
+  assert.equal(output.answer, noEvidenceAnswer);
+  assert.equal((await assessAnswer(row, output)).verdict, "citation_error");
+  assert.equal((await assessAnswer(row, { ...output, sources: [] })).verdict, "retrieval_miss");
+});
+
+test("评测检查所有引用，并将自相矛盾的证据核对结果交给人工复核", async () => {
+  const output = {
+    route: row.expected_route, routingLabel: row.expected_route, sources: [hit],
+    answer: "可查看新时段。[KB-REG-003]",
+  };
+  const invalid = await assessAnswer(row, { ...output, answer: output.answer + "[KB-REG-999]" });
+  assert.equal(invalid.verdict, "citation_error");
+  assert.match(invalid.reason, /KB-REG-999/);
+  const second = { ...hit, id: "KB-REG-002" };
+  const multi = { ...row, expected_doc_ids: [hit.id, second.id] };
+  assert.equal((await assessAnswer(multi, { ...output, sources: [hit, second] })).verdict, "citation_error");
+  const judge = new ScriptedChatModel({ responses: [
+    JSON.stringify({ verdict: "supported", reason: "有依据", unsupportedClaims: ["保证改期成功"] }),
+  ] });
+  assert.equal((await assessAnswer(row, output, judge)).verdict, "review_required");
+});
+
+test("评测集拒绝缺少预期文档、重复标注和错误的急救标签", () => {
+  assert.equal(caseSchema.safeParse({ ...row, expected_doc_ids: [] }).success, false);
+  assert.equal(caseSchema.safeParse({ ...row, expected_doc_ids: [hit.id, hit.id] }).success, false);
+  assert.equal(caseSchema.safeParse({ ...row, expected_routing_label: "emergency_guidance" }).success, false);
+  assert.equal(caseSchema.safeParse({ ...row, expected_route: "human_handoff" }).success, false);
 });
 
 test("急救路由与常规超范围路由分别评判", async () => {

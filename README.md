@@ -69,6 +69,8 @@ pnpm.cmd dev
 
 网页中的引用卡片可展开查看文档标题、来源编号、文件路径及回答当时提供给模型的原文。命令行也会输出引用原文。引用正文使用该次召回的快照，知识库更新后仍可以核对历史回答。
 
+服务回答至少要引用一篇本轮检索到的文档，补充检索的结果也可引用。漏引或引用未召回的编号会触发重试，流式输出会清除失败草稿。澄清、直接回复和固定的资料不足提示可以省略引用。在线校验检查文档编号，评测时再核对回答内容是否有原文支持。
+
 在 `.env` 中设置 `LANGSMITH_TRACING=true`、`LANGSMITH_API_KEY`（可选 `LANGSMITH_PROJECT`），启动后在 LangSmith 的 Tracing Projects 查看问答链路。每次聊天的追踪编号由 `X-Trace-Id` 响应头与 `done` / `error` 事件中的 `traceId` 提供，网页和命令行均显示该编号。
 
 追踪树以 `hospital_service_agent` 为入口，包含意图路由、问题改写、`hybrid_retrieval`、答案生成及引用校验。混合检索下的 `milvus_vector_search`、`bm25_keyword_search` 和 `weighted_rrf_fusion` 分别展示召回文档、分数、权重及耗时。通过 Trace ID 定位错误请求，可在 LangSmith 中查看对应执行记录，将失败问句加入评测集后重新运行实验。追踪启用时，咨询内容与召回资料会发送给配置的 LangSmith 服务。
@@ -88,10 +90,10 @@ pnpm.cmd agent:eval --file knowledge_base/eval-cases.jsonl --no-judge
 | `passed` | 路由正确，服务问答的预期文档均召回并引用，且模型核对为有依据 |
 | `routing_error` | 路由与标注不符 |
 | `retrieval_miss` | 未召回全部预期文档 |
-| `citation_error` | 引用了未检索到的文档，或回答遗漏预期引用 |
+| `citation_error` | 服务回答缺少引用、遗漏预期文档或包含未召回的编号 |
 | `unsupported_answer` | 证据核对模型发现回答缺乏引用依据或没有解决问题 |
 | `runtime_error` | 请求执行过程中发生错误 |
-| `review_required` | 关闭模型证据核对或核对失败，需人工核对 |
+| `review_required` | 关闭模型证据核对、核对失败或结论与列出的无依据主张冲突，需人工核对 |
 
 证据核对使用当前配置的聊天模型，检查回答与本轮引用的原文并记录判定理由，可结合来源卡片复审。转人工、超范围样例按路由判定，急救样例独立核对急救标签。存在未通过或待人工核对的样例时，命令返回非零退出码。
 

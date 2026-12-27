@@ -19,9 +19,7 @@ export async function dataset(filename = "eval-test-cases.jsonl") {
   const ids = new Set<string>();
   for (const row of rows) {
     const gold = row.expected_doc_ids;
-    const service = ["process_consultation", "wayfinding"].includes(row.expected_route);
-    if (ids.has(row.id) || service !== Boolean(gold.length) || new Set(gold).size !== gold.length
-      || (row.expected_routing_label && row.expected_route !== "out_of_scope")
+    if (ids.has(row.id)
       || gold.some(id => !docs.some(d => d.metadata.id === id && d.metadata.intent === row.expected_route))) {
       throw new Error(`样例编号、路由或预期文档无效 ${row.id}`);
     }

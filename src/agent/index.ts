@@ -11,7 +11,7 @@ import { createChatModel, createRoutingModel } from "./model.js";
 import { servicePrompt } from "./prompts.js";
 import { routeConversation, routeQuestion, type Route, type RoutingLabel } from "./routing.js";
 import { createKnowledgeTool, formatContext } from "./tools.js";
-import { citationIds } from "./citations.js";
+import { citationError, citationIds, noEvidenceAnswer } from "./citations.js";
 
 type AgentOptions = {
   model?: BaseChatModel;
@@ -77,8 +77,8 @@ async function retryQuestion<T>(options: AgentOptions, attempt: (options: AgentO
       return result;
     } catch (error) {
       options.signal?.throwIfAborted();
-      if (retries === maxRetries || (error instanceof Error && error.name === "AbortError")) throw error;
       if (hasDraft) await runOptions.onOutput?.({ type: "reset" });
+      if (retries === maxRetries || (error instanceof Error && error.name === "AbortError")) throw error;
       console.warn(`Agent 问答失败，准备第 ${retries + 1}/${maxRetries} 次重试`, options.traceId ?? "", error instanceof Error ? error.message : String(error));
       await delay(1000 * 2 ** retries, undefined, { signal: options.signal });
     }
@@ -183,11 +183,7 @@ async function answerQuestion(
   for (const hits of initialResults) addSources(hits);
   const initialHits = [...sources.values()];
   if (!initialHits.length) {
-    return {
-      route,
-      answer: "知识库没有查到相关办事指引，请查看医院官方服务入口或向导诊台咨询。",
-      sources: [],
-    };
+    return { route, answer: noEvidenceAnswer, sources: [] };
   }
 
   let supplementalSearchUsed = false;
@@ -256,12 +252,14 @@ async function answerQuestion(
     return last.text;
   }, { name: "answer_generation" })();
   const citations = citationIds(answer);
-  await traceable(async (input: { citedIds: string[]; retrievedIds: string[] }) => {
-    for (const citation of input.citedIds) {
-      if (!input.retrievedIds.includes(citation)) throw new Error(`Agent 引用了未检索到的文档 [${citation}]`);
-    }
+  await traceable(async (input: { citedIds: string[]; retrievedIds: string[]; noEvidence: boolean }) => {
+    if (input.noEvidence) return { valid: true };
+    const error = citationError(input.citedIds, input.retrievedIds);
+    if (error) throw new Error(error);
     return { valid: true };
-  }, { name: "citation_validation" })({ citedIds: citations, retrievedIds: [...sources.keys()] });
+  }, { name: "citation_validation" })({
+    citedIds: citations, retrievedIds: [...sources.keys()], noEvidence: answer.trim() === noEvidenceAnswer,
+  });
   const usesDemoLayout = citations.some(id => sources.get(id)?.sourceId === "demo-outpatient-directory-v1");
   if (usesDemoLayout && !/演示主院区（虚构）|虚构的演示主院区/.test(answer)) {
     const note = "\n\n以上地点和路线适用于演示主院区（虚构）。实际就诊请核对对应院区的官方导览。";

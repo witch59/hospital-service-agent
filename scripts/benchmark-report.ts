@@ -129,7 +129,8 @@ async function agentReport() {
     const gold = row.expected_doc_ids;
     const routed = record.actual === expected(row);
     const found = routed && gold.every(id => record.retrieved.includes(id));
-    const cited = found && gold.every(id => record.cited.includes(id));
+    const cited = found && gold.every(id => record.cited.includes(id))
+      && record.cited.every(id => record.retrieved.includes(id));
     const passed = record.assessment.verdict === "passed";
     return { row, record, gold, routed, found, cited, passed };
   });
@@ -190,7 +191,7 @@ ${groups.map(([label, items]) => `| ${label} | ${score(items,"routed")} | ${scor
 |---|---:|
 | 返回正确路由 | ${score(service,"routed")} |
 | 找全预期文档 | ${score(service,"found")} |
-| 答案引用全部预期文档 | ${score(service,"cited")} |
+| 答案引用全部预期文档且引用均有效 | ${score(service,"cited")} |
 | 证据核对通过 | ${score(service,"passed")} |
 
 有效核对判定中通过 ${rate(supported,judged.length)}。核对模型既检查事实依据，也检查问题是否解决。${noClaims.length} 道未通过的题未列出具体无依据陈述（${ids(noClaims)}），需区分资料缺口、回答不完整与编造。多文档服务题通过 ${score(service.filter(c => c.gold.length > 1),"passed")}。
