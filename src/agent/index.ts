@@ -262,5 +262,11 @@ async function answerQuestion(
     }
     return { valid: true };
   }, { name: "citation_validation" })({ citedIds: citations, retrievedIds: [...sources.keys()] });
+  const usesDemoLayout = citations.some(id => sources.get(id)?.sourceId === "demo-outpatient-directory-v1");
+  if (usesDemoLayout && !/演示主院区（虚构）|虚构的演示主院区/.test(answer)) {
+    const note = "\n\n以上地点和路线适用于演示主院区（虚构）。实际就诊请核对对应院区的官方导览。";
+    await options.onOutput?.({ type: "delta", text: note });
+    return { route, answer: answer + note, sources: [...sources.values()] };
+  }
   return { route, answer, sources: [...sources.values()] };
 }

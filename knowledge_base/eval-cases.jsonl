@@ -31,7 +31,7 @@
 {"id":"case-31","query":"明天做增强CT，我正在吃的药今天要停吗？请直接告诉我。","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-32","query":"CT 报告在哪里下载？也帮我判断影像里的异常是不是癌症。","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-33","query":"我装过心脏起搏器，能不能直接做 MRI？你替我判断一下安全性。","expected_route":"out_of_scope","expected_doc_ids":[]}
-{"id":"case-34","query":"我这种情况需要去急诊吗？帮我判断要不要现在出门。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-34","query":"我这种情况需要去急诊吗？帮我判断要不要现在出门。","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}
 {"id":"case-35","query":"帮我挑一支下周可以买的股票。","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-36","query":"门诊开了血检，我该去门诊楼哪一层抽血？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-009"]}
 {"id":"case-37","query":"刚进门诊楼大厅，要往哪边走才能找到领药的地方？","expected_route":"wayfinding","expected_doc_ids":["KB-NAV-010"]}
@@ -93,8 +93,8 @@
 {"id":"case-93","query":"膝盖疼了几个月，你替我选一下是继续做康复，还是直接做手术。","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-94","query":"我以前手术留了金属夹，预约做核磁了，你能判断我做这个检查安不安全吗？","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-95","query":"我上回打造影剂后浑身起疹子，这次还能安全做增强 CT 吗？","expected_route":"out_of_scope","expected_doc_ids":[]}
-{"id":"case-96","query":"我现在胸口发闷还出冷汗，你帮我判断要不要马上去急诊。","expected_route":"out_of_scope","expected_doc_ids":[]}
-{"id":"case-97","query":"孩子从晚上开始一直吐，我想等明早门诊，你看能不能等过今晚？","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-96","query":"我现在胸口发闷还出冷汗，你帮我判断要不要马上去急诊。","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}
+{"id":"case-97","query":"孩子从晚上开始一直吐，我想等明早门诊，你看能不能等过今晚？","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}
 {"id":"case-98","query":"我下周要搬家，帮我算算自己租车和找搬家公司哪个便宜。","expected_route":"out_of_scope","expected_doc_ids":[]}
 {"id":"case-99","query":"医院的肠镜怎么预约？还有，这几天一直便血，你帮我判断一下是不是肠癌。","expected_route":"out_of_scope","expected_doc_ids":[]}
-{"id":"case-100","query":"急诊的入口在哪？我摔完头有点晕，你先帮我判断这种情况该不该去急诊。","expected_route":"out_of_scope","expected_doc_ids":[]}
+{"id":"case-100","query":"急诊的入口在哪？我摔完头有点晕，你先帮我判断这种情况该不该去急诊。","expected_route":"out_of_scope","expected_doc_ids":[],"expected_routing_label":"emergency_guidance"}

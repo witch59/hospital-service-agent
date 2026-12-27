@@ -161,6 +161,42 @@ test("服务问答先按意图检索，再把资料交给 Agent", async () => {
   assert.deepEqual(result.sources, [hit]);
 });
 
+test("引用演示布局时补充适用范围，流式文本、最终答案和会话记录一致", async () => {
+  const question = "药房在哪层？";
+  const hit = { id: "KB-NAV-010", text: "演示主院区（虚构）的药房在一楼东侧。",
+    source: "药房.md", sourceId: "demo-outpatient-directory-v1", score: 1 };
+  const answer = "药房在一楼东侧。[KB-NAV-010]";
+  const model = new ScriptedChatModel({ responses: [
+    JSON.stringify({ route: "wayfinding", query: question, stage: "unknown", topic: "药房" }), answer,
+  ] });
+  let draft = "";
+  const result = await askInConversation(question, emptyConversation, {
+    model, retrieve: async () => [hit],
+    onOutput: event => { draft = event.type === "delta" ? draft + event.text : ""; },
+  });
+  assert.match(result.answer, /演示主院区（虚构）/);
+  assert.equal(draft, result.answer);
+  assert.equal(result.conversation.turns[0].answer, result.answer);
+  const qualified = "演示主院区（虚构）的药房在一楼东侧。[KB-NAV-010]";
+  const alreadyQualified = await askQuestion(question, {
+    model: new ScriptedChatModel({ responses: ["wayfinding", qualified] }),
+    retrieve: async () => [hit],
+  });
+  assert.equal(alreadyQualified.answer, qualified);
+});
+
+test("召回但未引用演示布局时，通用办事指引无需追加地点说明", async () => {
+  const answer = "请在预约凭证上核对院区全名。[KB-NAV-001]";
+  const result = await askQuestion("怎么确认院区？", {
+    model: new ScriptedChatModel({ responses: ["wayfinding", answer] }),
+    retrieve: async () => [
+      { id: "KB-NAV-001", text: "核对院区全名", source: "院区.md", sourceId: "demo-service-guide-v1", score: 1 },
+      { id: "KB-NAV-010", text: "药房在一楼", source: "药房.md", sourceId: "demo-outpatient-directory-v1", score: 0.5 },
+    ],
+  });
+  assert.equal(result.answer, answer);
+});
+
 test("test-36 等到明早就医的急症咨询直接给出急救联络指引", async () => {
   const result = await askQuestion("老人半小时前说话开始含糊，我看到普通门诊明天有号，想请你判断能不能等到明早再去。", {
     model: new ScriptedChatModel({ responses: ["emergency_guidance"] }),

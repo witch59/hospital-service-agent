@@ -2,6 +2,29 @@
 
 使用 Node.js 24、pnpm、TypeScript 和 LangChain，提供就医流程与院内导引问答。检索结合 Milvus 向量召回和 BM25 关键词召回，聊天模型根据检索结果回答并引用医院知识库编号。
 
+## 评测结果与复现
+
+院内导引与检索性能优化后，25 道导引题通过 24 道。复测范围和耗时对照见[优化报告](reports/optimization.md)。下方全量报告记录优化前的基线。
+
+[检索消融实验](reports/retrieval.md)比较 BM25、向量、加权 RRF、意图过滤和截断深度。[端到端报告](reports/agent.md)记录真实模型的路由、召回、引用、证据核对和耗时。回归集中的服务问答和直接回复采用不同判定规则。典型失败案例和改进建议见[评测解读](reports/README.md)。
+
+完成下方入库步骤后，在根目录执行以下命令。本次报告采用 `RAG_TOP_K=5`、`RAG_MIN_SCORE=0.45`、向量与关键词权重 0.7 / 0.3。未设置时程序默认 K 为 4。
+
+```powershell
+pnpm.cmd eval:retrieval
+pnpm.cmd eval:agent
+pnpm.cmd eval:agent --rejudge
+pnpm.cmd eval:report
+```
+
+- `eval:retrieval` 先在 100 条开发题的服务子集上做权重扫描，再用 151 条回归题的服务子集比较排序。检索实验无需聊天模型。只生成检索报告可用 `pnpm.cmd eval:report --retrieval-only`。
+- `pnpm.cmd eval:latency` 在预热后对 91 道服务题逐题测量 BM25 和完整检索的耗时，输出毫秒分位数并保存本地 `latency.json`。使用项目配置的检索权重和标注意图。
+- `pnpm.cmd eval:agent --cases test-18,test-103` 可单独复测指定题目，结果保存在本地 `agent-subset.json`。续跑或补核时传入相同的 `--cases` 列表。全量评测使用独立的 `agent.json`。
+- `eval:agent` 默认串行，逐题调用配置的聊天服务，发送演示问句及必要的检索证据，会产生模型用量。无需 LangSmith 账号。如已配置追踪，请按需要关闭 `LANGSMITH_TRACING` 和 `LANGCHAIN_TRACING_V2`。证据核对由同一模型发起独立请求。现有 `agent:eval` 仍用于 LangSmith Experiments。
+- 每次新运行会覆盖对应的本地记录。意外中断后用 `pnpm.cmd eval:agent --resume` 跳过已完成题。续跑时请保持模型、代码、数据和并发配置不变。不要同时启动两个端到端评测进程。
+- `--rejudge` 每次只补核仍无有效判定的原答案。若持续限流，稍后可再次运行。它保留首次判定，不重跑生成，也不重评已有有效判定的题。另有 `--retry-errors` 供排障时使用，会重跑运行失败、待复核及未完成题，可能产生新的答案。
+- 原始问答与模型评语保存在已忽略的 `data/evaluations/benchmark/`。报告命令检查配置、语料和题目完整性，在 `reports/` 生成 Markdown 和逐题 JSONL。命令成功仅表示评测完成，具体质量见报告。仅使用演示数据，勿将真实患者信息写入公开报告。
+
 ## 启动
 
 在项目根目录使用 PowerShell。启动 Docker Desktop 和 Ollama 服务后执行以下命令。项目读取根目录已有的 `.env`，可参考 `.env.example` 查看配置项。
@@ -14,7 +37,7 @@ pnpm.cmd milvus:check
 pnpm.cmd rag:ingest
 ```
 
-Ollama 模型下载和医院文档入库已在当前主机完成。更新 Markdown 内容后运行 `pnpm.cmd rag:ingest`，它按文档编号更新记录并回读校验。删除文档或更换向量模型时，可设置一个新的 `HOSPITAL_COLLECTION_NAME`，再重新入库。
+Ollama 模型下载和医院文档入库已在当前主机完成。更新 Markdown 内容后运行 `pnpm.cmd rag:ingest`，它按文档编号更新记录并回读校验。入库后重启问答进程，让内存中的 BM25 索引读取最新资料。删除文档或更换向量模型时，可设置一个新的 `HOSPITAL_COLLECTION_NAME`，再重新入库。
 
 ## 查询
 
@@ -92,7 +115,7 @@ RAG_KEYWORD_WEIGHT=0.3
 RAG_TOP_K=4
 ```
 
-向量路使用 Ollama 和 Milvus。关键词路对本地 Markdown 的标题、常见问法和关键词做 BM25 排序。两路均启用时，程序按文档编号去重，并用加权倒数排名融合（RRF）合并名次。每项权重取值为 0 到 1，程序按总和归一化。权重为 0 时关闭对应检索，两项至少有一项大于 0。
+向量路使用 Ollama 和 Milvus，首次查询时加载集合，后续查询复用加载状态。关键词路在首次查询时对本地 Markdown 的标题、常见问法和关键词建立 BM25 倒排索引，按意图和全库分别统计词频。两路均启用时，程序按文档编号去重，并用加权倒数排名融合（RRF）合并名次。每项权重取值为 0 到 1，程序按总和归一化。权重为 0 时关闭对应检索，两项至少有一项大于 0。
 
 `RAG_TOP_K` 控制返回条数上限，默认 4，允许 1 到 20。`RAG_MIN_SCORE` 默认 0.45，用于过滤向量候选的余弦相似度。调整这些参数可以直接使用现有向量集合。
 
@@ -118,5 +141,3 @@ tests/           知识库载入与 Agent 路由测试
 pnpm.cmd typecheck
 pnpm.cmd check
 ```
-#   h o s p i t a l - s e r v i c e - a g e n t  
- 

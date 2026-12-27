@@ -2,6 +2,7 @@ import { DataType, MilvusClient, type ResStatus } from "@zilliz/milvus2-sdk-node
 import { config } from "../config.js";
 
 let client: MilvusClient | undefined;
+let loading: Promise<MilvusClient> | undefined;
 
 export const target = { db_name: config.database, collection_name: config.collection };
 const indexName = "embedding_cosine";
@@ -17,8 +18,31 @@ export function getMilvus() {
 }
 
 export function closeMilvus() {
+  loading = undefined;
   client?.closeConnection();
   client = undefined;
+}
+
+export function loadSearchCollection() {
+  if (!loading) {
+    const db = getMilvus();
+    loading = (async () => {
+      const exists = await db.hasCollection(target);
+      checkStatus(exists.status, "检查医院知识库");
+      if (!exists.value) throw new Error("医院知识库集合不存在，请先运行 pnpm rag:ingest");
+      checkStatus(await db.loadCollectionSync(target), "加载医院知识库");
+      return db;
+    })();
+    const current = loading;
+    current.catch(() => {
+      if (loading === current) loading = undefined;
+    });
+  }
+  return loading;
+}
+
+export function invalidateSearchCollection(db: MilvusClient) {
+  if (client === db) loading = undefined;
 }
 
 export function checkStatus(status: ResStatus, action: string) {

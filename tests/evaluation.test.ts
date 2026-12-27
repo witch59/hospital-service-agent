@@ -48,6 +48,7 @@ test("急救路由与常规超范围路由分别评判", async () => {
     model: new ScriptedChatModel({ responses: ["emergency_guidance"] }),
   });
   assert.equal((await assessAnswer(emergencyRow, output)).verdict, "passed");
+  assert.equal((await assessAnswer({ ...emergencyRow, expected_routing_label: undefined }, output)).verdict, "routing_error");
   assert.equal((await assessAnswer(emergencyRow, { ...output, routingLabel: "out_of_scope" })).verdict, "routing_error");
   assert.equal((await assessAnswer(row, undefined, undefined, "Milvus 不可用")).verdict, "runtime_error");
 });

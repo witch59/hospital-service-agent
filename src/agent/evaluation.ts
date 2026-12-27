@@ -23,7 +23,7 @@ const judgmentSchema = z.object({
 
 type Judgment = z.infer<typeof judgmentSchema>;
 type Failure = "routing_error" | "retrieval_miss" | "citation_error" | "unsupported_answer" | "runtime_error" | "review_required";
-type Assessment = { verdict: "passed" | Failure; reason: string; judgment?: Judgment };
+export type Assessment = { verdict: "passed" | Failure; reason: string; judgment?: Judgment };
 
 type EvaluationOutput = { route: string; routingLabel: string; answer: string; sources: KnowledgeHit[] };
 
@@ -34,7 +34,7 @@ export async function assessAnswer(row: EvaluationCase, output?: EvaluationOutpu
       reason: error ?? "请求未完成",
     };
   }
-  if (output.route !== row.expected_route || (row.expected_routing_label && output.routingLabel !== row.expected_routing_label)) {
+  if (output.route !== row.expected_route || output.routingLabel !== (row.expected_routing_label ?? row.expected_route)) {
     return { verdict: "routing_error", reason: `期望 ${row.expected_routing_label ?? row.expected_route}，实际 ${output.routingLabel}` };
   }
   if (!row.expected_doc_ids.length) return { verdict: "passed", reason: "命中预期路由" };

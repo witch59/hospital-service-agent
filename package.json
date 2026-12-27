@@ -12,6 +12,10 @@
     "rag:search": "tsx --env-file=.env src/index.ts --search-only",
     "rag:tune": "tsx --env-file=.env scripts/tune-weights.ts",
     "agent:eval": "tsx --env-file=.env scripts/evaluate-agent.ts",
+    "eval:agent": "tsx --env-file=.env scripts/benchmark-agent.ts",
+    "eval:retrieval": "tsx --env-file=.env scripts/benchmark-retrieval.ts",
+    "eval:latency": "tsx --env-file=.env scripts/benchmark-latency.ts",
+    "eval:report": "tsx --env-file=.env scripts/benchmark-report.ts",
     "milvus:check": "tsx --env-file=.env scripts/check-milvus.ts",
     "typecheck": "tsc --noEmit",
     "check": "tsx --test tests/*.test.ts"
